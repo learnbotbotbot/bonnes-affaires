@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Trouvailles · Notre liste</title>
+<style>
+  :root { --vert: #1f8a4c; --encre: #1d2a24; --gris: #6b7770; --fond: #f4f1ea; --carte: #fff; --bord: #e3ded2; --non: #a33b2b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--encre); background: var(--fond); }
+  header { padding: 18px 16px 6px; max-width: 640px; margin: 0 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  header small { color: var(--gris); }
+  main { max-width: 640px; margin: 0 auto; padding: 0 12px 48px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gris); margin: 22px 4px 8px; }
+  .vide { color: var(--gris); padding: 10px 4px; }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
+  .photo { position: relative; aspect-ratio: 4 / 3; background: #e9e5da center / cover no-repeat; display: block; }
+  .photo.sans { aspect-ratio: auto; height: 96px; }
+  .gratuit { position: absolute; left: 12px; bottom: 12px; width: 72px; height: 72px; border-radius: 50%; background: var(--vert); color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .prix { position: absolute; right: 10px; top: 10px; background: #fff; color: var(--encre); border-radius: 8px; padding: 2px 8px; font-size: 14px; font-weight: 600; }
+  .corps { padding: 12px 14px 14px; }
+  .motif { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--vert); font-weight: 700; }
+  .titre { font-size: 17px; font-weight: 650; margin: 2px 0 4px; color: var(--encre); text-decoration: none; display: block; }
+  .meta, .note { color: var(--gris); font-size: 14px; }
+  .note { color: var(--encre); margin-top: 4px; }
+  .qui { margin-top: 8px; font-size: 14px; }
+  .qui b { color: var(--vert); }
+  .qui .refus { color: var(--non); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button, .lien { font: inherit; font-size: 14px; border: 1px solid var(--bord); background: #fff; color: var(--encre); border-radius: 999px; padding: 8px 14px; cursor: pointer; text-decoration: none; }
+  button.oui { background: var(--vert); border-color: var(--vert); color: #fff; font-weight: 600; }
+  button.actif { outline: 2px solid var(--encre); }
+  button:disabled { opacity: .5; }
+  form { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 16px; margin-top: 18px; display: grid; gap: 12px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--gris); }
+  input, select { font: inherit; padding: 10px; border: 1px solid var(--bord); border-radius: 10px; }
+  .erreur { color: var(--non); min-height: 1.2em; font-size: 14px; }
+  .pris { opacity: .55; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Notre liste</h1>
+  <small id="maj"></small>
+</header>
+<main>
+  <form id="entree" hidden>
+    <label>Qui es-tu ?
+      <select id="qui"><option>Adil</option><option>Zoé</option></select>
+    </label>
+    <label>Code d'accès
+      <input id="code" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="oui" type="submit">Entrer</button>
+    <div class="erreur" id="erreur"></div>
+  </form>
+  <div id="liste" hidden>
+    <h2>On le veut</h2>
+    <div id="voulus"></div>
+    <h2>Alertes des deux derniers jours</h2>
+    <div id="alertes"></div>
+  </div>
+</main>
+<script>
+// Trouvailles, "Notre liste": what the fast lane alerted in the last 48 hours and what either of us wanted in the last 7 days.
+// Data comes from two Supabase RPCs protected by the page's access code; the key below is the public (publishable) one.
+const SB = "https://uyetjvoiwfkdysznzuak.supabase.co";
+const CLE = "sb_publishable_RPfbFLOnYw5fI0hBcb6nvw_e40e0h_k";
+const MAISON = "Mount Pleasant, Vancouver, BC";
+const $ = (id) => document.getElementById(id);
+
+// Small storage helpers: the browser may refuse storage (private mode), so every access is guarded.
+const lire = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const garder = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not kept, asked again next time */ } };
+const oublier = (k) => { try { localStorage.removeItem(k); } catch { /* nothing to do */ } };
+
+let qui = lire("trouvailles_qui") || "Adil";
+let code = lire("trouvailles_code");
+
+async function rpc(nom, corps) {
+  const r = await fetch(`${SB}/rest/v1/rpc/${nom}`, {
+    method: "POST",
+    headers: { apikey: CLE, Authorization: "Bearer " + CLE, "Content-Type": "application/json" },
+    body: JSON.stringify(corps),
+  });
+  if (!r.ok) throw new Error("réseau " + r.status);
+  return r.json();
+}
+
+// Build an element without ever injecting listing text as HTML (titles come from the web).
+function el(tag, props = {}, enfants = []) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "texte") e.textContent = v;
+    else if (k === "clic") e.addEventListener("click", v);
+    else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v);
+  }
+  for (const c of enfants) if (c) e.append(c);
+  return e;
+}
+const https = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
+const prixTexte = (a) => (a.gratuit ? "Gratuit" : a.source === "ventes de garage" ? "Vente" : a.prix === null ? "Prix ?" : `${a.prix} $`);
+
+function ilYA(iso) {
+  if (!iso) return "";
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (min < 60) return `il y a ${min} min`;
+  if (min < 48 * 60) return `il y a ${Math.round(min / 60)} h`;
+  return `il y a ${Math.round(min / 1440)} j`;
+}
+
+// Message to the seller, in English (most sellers post in English), with an offer around 80 % for paid items.
+function messageVendeur(a) {
+  if (a.gratuit || a.prix === null || a.prix < 10) return "Hi! Is this still available? I can pick it up today.";
+  const offre = Math.max(5, Math.round(a.prix * 0.8 / 5) * 5);
+  return `Hi! Is this still available? I can pick it up today. Would you take $${offre}?`;
+}
+
+function carte(a) {
+  const avis = a.avis || {};
+  const mien = avis[qui] || "";
+  const pris = Object.values(avis).includes("pris");
+  const url = https(a.url);
+  const img = https(a.img);
+
+  const photo = el(url ? "a" : "div", { class: "photo" + (img ? "" : " sans"), href: url, target: "_blank", rel: "noopener" }, [
+    a.gratuit ? el("span", { class: "gratuit", texte: "Gratuit" }) : el("span", { class: "prix", texte: prixTexte(a) }),
+  ]);
+  if (img) photo.style.backgroundImage = `url("${encodeURI(img)}")`;
+
+  const noms = Object.entries(avis).map(([n, v]) =>
+    v === "oui" ? el("b", { texte: `${n} le veut ` }) : v === "non" ? el("span", { class: "refus", texte: `${n} : non ` }) : v === "pris" ? el("span", { texte: `Pris par ${n} ` }) : null);
+
+  const repondre = (v) => async (ev) => {
+    ev.target.disabled = true;
+    try {
+      const ok = await rpc("trouvailles_liste_avis", { p_code: code, p_cle: a.cle, p_qui: qui, p_v: mien === v ? "" : v });
+      if (ok !== true) throw new Error("refusé");
+      await charger();
+    } catch { ev.target.disabled = false; ev.target.textContent = "Réessayer"; }
+  };
+  const copier = async (ev) => {
+    try { await navigator.clipboard.writeText(messageVendeur(a)); ev.target.textContent = "Copié"; }
+    catch { ev.target.textContent = messageVendeur(a); }
+  };
+  const destination = a.lieu && !/^à ~/.test(a.lieu) ? `${a.lieu}, BC` : "";
+
+  return el("article", { class: "carte" + (pris ? " pris" : "") }, [
+    photo,
+    el("div", { class: "corps" }, [
+      a.motif ? el("div", { class: "motif", texte: a.motif }) : null,
+      el(url ? "a" : "div", { class: "titre", href: url, target: "_blank", rel: "noopener", texte: a.titre || "(sans titre)" }),
+      el("div", { class: "meta", texte: [a.lieu, a.source, ilYA(a.alerte_le || a.avis_le)].filter(Boolean).join(" · ") }),
+      a.note ? el("div", { class: "note", texte: a.note }) : null,
+      noms.some(Boolean) ? el("div", { class: "qui" }, noms) : null,
+      el("div", { class: "actions" }, [
+        el("button", { class: "oui" + (mien === "oui" ? " actif" : ""), texte: mien === "oui" ? "Je le veux ✓" : "Je le veux", clic: repondre("oui") }),
+        el("button", { class: mien === "non" ? "actif" : "", texte: "Non", clic: repondre("non") }),
+        el("button", { class: mien === "pris" ? "actif" : "", texte: "Pris", clic: repondre("pris") }),
+        destination ? el("a", { class: "lien", target: "_blank", rel: "noopener", texte: "Itinéraire",
+          href: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(MAISON)}&destination=${encodeURIComponent(destination)}` }) : null,
+        el("button", { texte: "Message au vendeur", clic: copier }),
+      ]),
+    ]),
+  ]);
+}
+
+function afficher(items) {
+  // "On le veut": at least one "oui". Everything a person refused disappears from their own view of the alerts.
+  const voulus = items.filter((a) => Object.values(a.avis || {}).some((v) => v === "oui" || v === "pris"));
+  const cles = new Set(voulus.map((a) => a.cle));
+  const alertes = items.filter((a) => !cles.has(a.cle) && a.alerte_le && (a.avis || {})[qui] !== "non");
+  const remplir = (id, liste, vide) => {
+    const zone = $(id);
+    zone.replaceChildren(...(liste.length ? liste.map(carte) : [el("div", { class: "vide", texte: vide })]));
+  };
+  remplir("voulus", voulus, "Rien pour l'instant. Touchez « Je le veux » sur une alerte.");
+  remplir("alertes", alertes, "Aucune alerte récente.");
+  $("maj").textContent = `${qui} · ${new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+async function charger() {
+  if (!code) { $("entree").hidden = false; $("liste").hidden = true; return; }
+  try {
+    const items = await rpc("trouvailles_liste", { p_code: code });
+    if (items === null) { // wrong code
+      code = ""; oublier("trouvailles_code");
+      $("erreur").textContent = "Code refusé.";
+      $("entree").hidden = false; $("liste").hidden = true;
+      return;
+    }
+    $("entree").hidden = true; $("liste").hidden = false;
+    afficher(Array.isArray(items) ? items : []);
+  } catch (e) {
+    $("maj").textContent = "Hors ligne, nouvel essai bientôt";
+  }
+}
+
+$("qui").value = qui;
+$("entree").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  qui = $("qui").value; code = $("code").value.trim();
+  garder("trouvailles_qui", qui); garder("trouvailles_code", code);
+  $("erreur").textContent = "";
+  charger();
+});
+
+charger();
+// Refresh when coming back to the page and every 5 minutes.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) charger(); });
+setInterval(charger, 5 * 60 * 1000);
+</script>
+</body>
+</html>
