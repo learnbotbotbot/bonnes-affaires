@@ -3,7 +3,7 @@
   "short_name": "Trouvailles",
   "description": "Les bonnes occasions du Grand Vancouver, triées pour Adil et Zoé.",
   "lang": "fr-CA",
-  "start_url": "./",
+  "start_url": "liste.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

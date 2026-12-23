@@ -1,7 +1,7 @@
 // Service worker de Trouvailles : rend la page installable et lisible hors ligne.
 // Réseau d'abord pour les fichiers du site ; les données (Supabase) et les autres domaines ne sont jamais mis en cache.
-const CACHE = "trouvailles-v7";
-const BASE = ["./", "index.html", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
+const CACHE = "trouvailles-v8";
+const BASE = ["./", "index.html", "liste.html", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).catch(() => {}));

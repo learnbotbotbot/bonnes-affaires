@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Trouvailles · Notre liste</title>
+<meta name="theme-color" content="#f4f1ea">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <style>
   :root { --vert: #1f8a4c; --encre: #1d2a24; --gris: #6b7770; --fond: #f4f1ea; --carte: #fff; --bord: #e3ded2; --non: #a33b2b; }
   * { box-sizing: border-box; }
@@ -64,6 +67,7 @@
     <h2>Alertes des deux derniers jours</h2>
     <div id="alertes"></div>
   </div>
+  <p class="vide"><a href="./">Circulaires, liquidations et ancienne page</a></p>
 </main>
 <script>
 // Trouvailles, "Notre liste": what the fast lane alerted in the last 48 hours and what either of us wanted in the last 7 days.
@@ -213,6 +217,9 @@ charger();
 // Refresh when coming back to the page and every 5 minutes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) charger(); });
 setInterval(charger, 5 * 60 * 1000);
+
+// Service worker: makes the list installable and readable offline.
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (_) { /* no service worker here */ }
 </script>
 </body>
 </html>
