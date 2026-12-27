@@ -161,7 +161,7 @@ function dessiner() {
     el("p", { class: "aide", texte: `${d.bilan.alertes_7j} alertes en 7 jours. Chaque changement compte dès le prochain passage, en 5 minutes au plus.` }),
     el("div", { class: "carte reglages" }, [
       ligne("Alertes en marche", "Éteint : plus rien n'est lu ni envoyé.", bascule("Alertes en marche", r.actif, (v) => regler("actif", v))),
-      ...["Adil", "Zoé"].map((n) => ligne(`Sur le cell ${n === "Adil" ? "d'Adil" : "de Zoé"}`, "Alertes, baisses de prix et « Je le veux » de l'autre.", bascule(`Alertes pour ${n}`, r.destinataires.includes(n), (v) => regler("destinataires", membre(r.destinataires, n, v))))),
+      ...["Adil", "Zoé"].map((n) => ligne(`Sur le cell ${n === "Adil" ? "d'Adil" : "de Zoé"}`, `Alertes et baisses de prix. « J'en parle à ${n} » passe toujours.`, bascule(`Alertes pour ${n}`, r.destinataires.includes(n), (v) => regler("destinataires", membre(r.destinataires, n, v))))),
       ligne("Première alerte", "", choix("Première alerte", r.heure_debut, suite(5, 12, 1, heure), (v) => regler("heure_debut", v))),
       ligne("Dernière alerte", "", choix("Dernière alerte", r.heure_fin, suite(17, 24, 1, heure), (v) => regler("heure_fin", v))),
       ligne("Nombre visé par jour", "Compte les pépites : à 0, il n'y en a plus. Une annonce qui répond à une recherche passe toujours, jusqu'à 15 par jour.", choix("Nombre visé par jour", r.max_jour, suite(0, 15, 1, String), (v) => regler("max_jour", v))),

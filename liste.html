@@ -186,28 +186,28 @@ function carte(a) {
       const r = await fetch(`${SB}/functions/v1/trouvailles-rapide`, { method: "POST", headers: { apikey: CLE, "Content-Type": "application/json" },
         body: JSON.stringify({ avis: { cle: a.cle, qui, v: "partage", code: Acces.code } }) });
       if (!r.ok || (await r.json()).envoye !== true) throw new Error("refusé");
-      b.textContent = `Envoyé à ${autre} ✓`;
-    } catch { b.disabled = false; b.textContent = "Réessayer l'envoi"; }
+      b.textContent = `${autre} est au courant ✓`;
+    } catch { b.disabled = false; b.textContent = "Réessayer"; }
   };
 
-  // Hierarchy. Not yet wanted: "Je le veux" filled, "Non" beside it. Wanted: the next step is to go and get it,
+  // Hierarchy. Not yet wanted: "Je le veux" filled, "J'en parle à…" beside it. Wanted: the next step is to go and get it,
   // so the route (or the message to the seller) is the filled one.
   const calme = (texte, clic, classe = "") => el("button", { class: "calme" + classe, type: "button", texte, clic });
   const lien = (texte, href, classe = "calme") => el("a", { class: classe, href, target: "_blank", rel: "noopener", texte });
   const bVeux = (classe) => el("button", { class: classe, type: "button", "aria-pressed": String(mien === "oui"), texte: mien === "oui" ? "Je le veux ✓" : "Je le veux", clic: repondre("oui") });
   const bMessage = (classe) => el("button", { class: classe, type: "button", texte: "Message au vendeur", clic: copier });
   const bPris = calme(mien === "pris" ? "Pris ✓" : "Pris", repondre("pris"));
-  const bEnvoi = calme(`Envoyer à ${autre}`, envoyer);
+  const bParle = (classe) => el("button", { class: classe, type: "button", texte: `J'en parle à ${autre}`, clic: envoyer });
   const bNon = (classe) => el("button", { class: classe, type: "button", "aria-pressed": String(mien === "non"), texte: mien === "non" ? "Non ✓" : "Non", clic: repondre("non") });
   let principaux, liens, replies;
   if (voulu && !pris) {
     principaux = [itineraire ? lien("Itinéraire", itineraire, "bouton oui") : bMessage("bouton oui"), itineraire ? bMessage("bouton") : null];
     liens = [url ? lien("Voir l'annonce", url) : null, bPris];
-    replies = [bVeux("calme"), bEnvoi, bNon("calme danger")];
+    replies = [bVeux("calme"), bParle("calme"), bNon("calme danger")];
   } else {
-    principaux = pris ? [] : [bVeux("bouton oui"), bNon("bouton")];
-    liens = [url ? lien("Voir l'annonce", url) : null, itineraire ? lien("Itinéraire", itineraire) : null];
-    replies = [bEnvoi, bMessage("calme"), bPris];
+    principaux = pris ? [] : [bVeux("bouton oui"), bParle("bouton")];
+    liens = [url ? lien("Voir l'annonce", url) : null, pris ? null : bNon("calme")];
+    replies = [itineraire ? lien("Itinéraire", itineraire) : null, bMessage("calme"), bPris];
   }
   // The rest is folded under "Plus".
   const tiroir = el("div", { class: "liens tiroir", hidden: plusOuverts.has(a.cle) ? null : "" }, replies);

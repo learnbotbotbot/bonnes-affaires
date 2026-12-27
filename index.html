@@ -189,7 +189,7 @@
       <input class="num" type="number" id="gas" step="0.01" min="0.5" max="4" inputmode="decimal" aria-label="Prix de l'essence en dollars par litre"></div>
     <div class="row"><span class="lbl"><b>Consommation</b><small>L/100 km, Forester 2001 en ville ≈ 12</small></span>
       <input class="num" type="number" id="conso" step="0.1" min="4" max="25" inputmode="decimal" aria-label="Consommation en litres aux 100 km"></div>
-    <div class="row"><span class="lbl"><b>Cet appareil</b><small>Pour savoir à qui envoyer une trouvaille</small></span>
+    <div class="row"><span class="lbl"><b>Cet appareil</b><small>Pour savoir à qui parler d'une trouvaille</small></span>
       <div class="pick" id="who-pick"><button data-who="Adil">Adil</button><button data-who="Zoé">Zoé</button></div></div>
   </div>
 </main>
@@ -361,8 +361,8 @@ function card(it, mode){
     const wanted = mine[it.n] === "oui";
     const to = other();
     acts = '<button class="bouton oui want" data-act="oui" data-n="' + it.n + '" aria-pressed="' + wanted + '"><span class="heart">♥</span> ' + (wanted ? "Je le veux ✓" : "Je le veux") + '</button>'
-      + '<button class="calme" data-act="non" data-n="' + it.n + '">Pas pour nous</button>'
-      + '<button class="calme" data-act="send" data-n="' + it.n + '">' + (to ? "À " + esc(to) : "Partager") + '</button>';
+      + '<button class="bouton" data-act="send" data-n="' + it.n + '">' + (to ? "J'en parle à " + esc(to) : "Partager") + '</button>'
+      + '<button class="calme" data-act="non" data-n="' + it.n + '">Pas pour nous</button>';
   }
   return '<article class="item" id="it-' + it.n + '">'
     + '<a class="ph" href="' + esc(it.url) + '" target="_blank" rel="noopener" aria-label="Voir l\'annonce">' + sec.ico + img
@@ -509,7 +509,7 @@ function render(){
 
 function renderStatus(){
   const upd = data && data.updated ? ago(data.updated) : "";
-  document.getElementById("status").innerHTML = (upd ? "Fil refait <b>" + upd + "</b>. " : "") + "Prochain vers " + nextRun() + ". Les alertes sur le cell, elles, arrivent à toute heure.";
+  document.getElementById("status").innerHTML = (upd ? "Fil refait <b>" + upd + "</b>. " : "") + "Prochain vers " + nextRun() + ". Les alertes sur le cell, elles, arrivent au fil de la journée.";
 }
 function ago(iso){
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -692,13 +692,13 @@ async function sendToOther(it){
   const to = other();
   if (code && to) {
     envoiEnCours = true;
-    toast("Envoi à " + to + "…");
+    toast("Je préviens " + to + "…");
     setTimeout(() => { envoiEnCours = false; }, 4000);
     try {
       // Par la voie rapide, qui envoie par la base : l'ancienne fonction écrivait droit à ntfy, qui la refusait (429).
       const r = await fetch(SB_URL + "/functions/v1/trouvailles-rapide", {method:"POST", headers:{"apikey":SB_KEY, "Content-Type":"application/json"}, body:JSON.stringify({avis:{n: it.n, qui: who, v:"partage", code}})});
       const j = r.ok ? await r.json() : null;
-      if (j && j.envoye === true) { toast("Envoyé sur le cell de " + to); return; }
+      if (j && j.envoye === true) { toast(to + " a reçu une notification"); return; }
     } catch(_) {}
   }
   const text = it.title + ", " + (it.priceType === "free" ? "gratuit" : (it.price || "")) + ", " + (it.place || "");
