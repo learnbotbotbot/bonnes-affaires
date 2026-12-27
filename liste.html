@@ -40,9 +40,34 @@
   button:disabled { opacity: .5; }
   form { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 16px; margin-top: 18px; display: grid; gap: 12px; }
   label { display: grid; gap: 4px; font-size: 14px; color: var(--gris); }
-  input, select { font: inherit; padding: 10px; border: 1px solid var(--bord); border-radius: 10px; }
+  input, select { font: inherit; font-size: 16px; min-width: 0; color: var(--encre); background: #fff; padding: 10px; border: 1px solid var(--bord); border-radius: 10px; }
   .erreur { color: var(--non); min-height: 1.2em; font-size: 14px; }
   .pris { opacity: .55; }
+  .saut { margin: 10px 4px 0; font-size: 14px; }
+  .saut a, .veille a { color: var(--encre); }
+  .veille { overflow-wrap: anywhere; }
+  .veille form { margin: 0 0 12px; }
+  .veille button, .veille summary { min-height: 44px; }
+  .veille summary { cursor: pointer; font-size: 14px; padding: 12px 0; }
+  .veille form details > label { margin-bottom: 12px; }
+  .veille form summary { padding: 0; line-height: 44px; }
+  .veille form .oui { justify-self: start; }
+  .veille h3 { font-size: 17px; font-weight: 650; margin: 0; }
+  .veille .total { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; margin-top: 8px; }
+  .veille .total small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--gris); }
+  .veille .etat { margin-top: 8px; font-size: 14px; }
+  .veille .boutique { margin-top: 6px; }
+  .veille .boutique a { font-weight: 600; }
+  .veille .courbe { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .veille .courbe svg { flex: none; }
+  .veille .suivi { margin-top: 6px; }
+  .veille .bloc { border-top: 1px solid var(--bord); margin-top: 12px; }
+  .veille .bloc h4 { font-size: 14px; font-weight: 650; margin: 12px 0 0; }
+  .veille .rang { padding: 10px 0; }
+  .veille .rang + .rang { border-top: 1px solid var(--bord); }
+  .etiquette { display: inline-block; border: 1px solid var(--bord); border-radius: 6px; padding: 0 6px; font-size: 13px; color: var(--encre); background: var(--fond); white-space: nowrap; }
+  .codepromo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+  .codepromo code { font-size: 16px; font-weight: 700; user-select: all; -webkit-user-select: all; }
 </style>
 </head>
 <body>
@@ -62,10 +87,32 @@
     <div class="erreur" id="erreur"></div>
   </form>
   <div id="liste" hidden>
+    <p class="saut"><a href="#veille">Aller à la veille de prix<span id="prix-compte"></span></a></p>
     <h2>On le veut</h2>
     <div id="voulus"></div>
     <h2>Alertes des deux derniers jours</h2>
     <div id="alertes"></div>
+    <section id="veille" class="veille" aria-labelledby="veille-titre">
+      <h2 id="veille-titre">Veille de prix</h2>
+      <form id="prix-form" novalidate>
+        <label>Article précis
+          <input id="prix-article" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Ex. : Felco 2, sécateur" aria-describedby="prix-message">
+        </label>
+        <details id="prix-plus">
+          <summary>Préciser</summary>
+          <label>Modèle, taille, couleur
+            <input id="prix-precision" type="text" maxlength="200" autocomplete="off" placeholder="Ex. : pour droitier, poignées rouges">
+          </label>
+          <label>Lien d'une page (facultatif)
+            <input id="prix-url" type="text" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="https://">
+          </label>
+        </details>
+        <button class="oui" id="prix-envoi" type="submit">Surveiller le prix</button>
+        <div class="etat" id="prix-message" role="status" hidden></div>
+      </form>
+      <div class="vide" id="prix-panne" role="status">Chargement…</div>
+      <div id="prix-cartes"></div>
+    </section>
   </div>
   <p class="vide"><a href="./">Circulaires, liquidations et ancienne page</a></p>
 </main>
@@ -199,10 +246,266 @@ async function charger() {
     }
     $("entree").hidden = true; $("liste").hidden = false;
     afficher(Array.isArray(items) ? items : []);
+    chargerPrix(); // separate and not awaited: a failure there never touches the listings
   } catch (e) {
     $("maj").textContent = "Hors ligne, nouvel essai bientôt";
   }
 }
+
+// ---------- Price watch ("Veille de prix") ----------
+// The backend looks for the best total (price + taxes + shipping) of each article; this part only displays and asks.
+const ARGENT = new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol" });
+const nombre = (n) => typeof n === "number" && Number.isFinite(n);
+const argent = (n) => (nombre(n) ? ARGENT.format(n) : "montant inconnu");
+const tableau = (t) => (Array.isArray(t) ? t : []);
+const PAUSE_ATTENTE = 20 * 1000; // refresh pace while a first search is running
+const MAX_ATTENTE = 10 * 60 * 1000; // then we stop asking and leave it to the 5 minute refresh
+
+let articles = null; // last good answer, null until there is one
+let demande = 0; // number of the latest request, so that a slow old answer never replaces a newer one
+let minuterie = 0;
+let finAttente = 0;
+let enAttente = new Set(); // ids already being waited for
+const ouverts = new Set(); // ids whose "other offers" are unfolded, kept across refreshes
+const retrait = { id: null, depuis: 0, erreur: "" }; // two-tap removal in progress
+
+// Date in plain words. "YYYY-MM-DD" is read as a local day, otherwise Vancouver would show the day before.
+function jour(iso) {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso + "T12:00:00" : iso || NaN);
+  if (isNaN(d)) return "";
+  const options = { day: "numeric", month: "long" };
+  if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
+  return d.toLocaleDateString("fr-CA", options);
+}
+
+const lienOuTexte = (url, texte) => (https(url)
+  ? el("a", { href: https(url), target: "_blank", rel: "noopener noreferrer", texte })
+  : el("span", { texte }));
+
+function detailOffre(o) {
+  const livraison = !nombre(o.livraison) ? "livraison inconnue, non comprise"
+    : o.livraison === 0 ? "livraison\u00a0gratuite" : `livraison\u00a0${argent(o.livraison)}`;
+  return `Prix ${argent(o.prix)} · TPS ${argent(o.tps)} · TVP ${argent(o.tvp)} · ${livraison}`
+    + (o.livraison_note ? ` (${o.livraison_note})` : "");
+}
+
+const mentions = (o) => [
+  o.complet === false ? el("small", { class: "meta", texte: " + livraison" }) : null,
+  o.confirme === false ? el("span", { class: "etiquette", texte: "prix à confirmer" }) : null,
+];
+
+function autreOffre(o) {
+  return el("div", { class: "rang" }, [
+    el("div", {}, [lienOuTexte(o.url, o.marchand || "Boutique"), " : ", el("b", { texte: argent(o.total) }), ...mentions(o).flatMap((m) => (m ? [m, " "] : []))]),
+    o.titre ? el("div", { class: "meta", texte: o.titre }) : null,
+    el("div", { class: "meta", texte: detailOffre(o) }),
+  ]);
+}
+
+function coupon(c) {
+  const copier = async (ev) => {
+    const b = ev.currentTarget;
+    try { await navigator.clipboard.writeText(c.code); b.textContent = "Copié"; }
+    catch { b.textContent = "Copie impossible, sélectionnez le code"; }
+  };
+  const maintenant = new Date();
+  const aujourdhui = [maintenant.getFullYear(), maintenant.getMonth() + 1, maintenant.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  const fin = !c.expire ? "Expiration inconnue" : c.expire < aujourdhui ? `Expiré le ${jour(c.expire)}` : `Expire le ${jour(c.expire)}`;
+  return el("div", { class: "rang" }, [
+    el("div", {}, [el("b", { texte: c.marchand || "Boutique" }), " ", el("span", { class: "etiquette", texte: "non essayé" })]),
+    el("div", { class: "note", texte: c.description || "" }),
+    c.code ? el("div", { class: "codepromo" }, [
+      el("code", { texte: c.code }),
+      el("button", { type: "button", "aria-label": `Copier le code ${c.code}`, texte: "Copier", clic: copier }),
+    ]) : null,
+    c.conditions ? el("div", { class: "meta", texte: `Conditions : ${c.conditions}` }) : null,
+    nombre(c.total_avec) ? el("div", { class: "note", texte: `Total avec coupon, si accepté : ${argent(c.total_avec)}` }) : null,
+    el("div", { class: "meta" }, [
+      [fin, c.vu_le ? `vu le ${jour(c.vu_le)}` : ""].filter(Boolean).join(" · "),
+      ...(https(c.url) ? [" · ", lienOuTexte(c.url, "source")] : []),
+    ]),
+  ]);
+}
+
+// Tiny price curve, only with 3 points or more. The text beside it says the same thing in words.
+function courbe(historique) {
+  const points = tableau(historique).filter((h) => h && nombre(h.total));
+  if (points.length < 3) return null;
+  const totaux = points.map((h) => h.total);
+  const bas = Math.min(...totaux), haut = Math.max(...totaux);
+  const L = 96, H = 28, M = 4;
+  const x = (i) => M + (i * (L - 2 * M)) / (points.length - 1);
+  const y = (t) => (haut === bas ? H / 2 : M + ((haut - t) * (H - 2 * M)) / (haut - bas));
+  const svg = (tag, props, enfants = []) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+    e.append(...enfants);
+    return e;
+  };
+  const texte = haut === bas ? `Stable à ${argent(bas)}` : `Entre ${argent(bas)} et ${argent(haut)}`;
+  return el("div", { class: "courbe" }, [
+    svg("svg", { width: L, height: H, viewBox: `0 0 ${L} ${H}`, "aria-hidden": "true" }, [
+      svg("polyline", { points: totaux.map((t, i) => `${x(i).toFixed(1)},${y(t).toFixed(1)}`).join(" "), fill: "none", stroke: "#1f8a4c", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      svg("circle", { cx: x(points.length - 1), cy: y(totaux[totaux.length - 1]), r: 3.5, fill: "#1f8a4c" }),
+    ]),
+    el("span", { class: "meta", texte: `${texte} depuis le ${jour(points[0].le)}` }),
+  ]);
+}
+
+// What is going on, and what happens next, when there is no fresh price.
+function etatArticle(a) {
+  if (a.statut === "attente") {
+    if (Date.now() > finAttente) return "Recherche plus longue que prévu. Le résultat s'affichera ici dès qu'il sera prêt.";
+    return a.recherche_le ? "Recherche en cours, environ 2 minutes" : "Première recherche en cours, environ 2 minutes";
+  }
+  if (a.statut === "introuvable") return (tableau(a.offres).length ? "Aucun prix confirmé pour l'instant." : "Aucun prix trouvé pour l'instant.") + " La recherche sera refaite automatiquement. Un nom plus précis ou le lien d'une page peut aider.";
+  if (a.statut === "erreur") return "La dernière vérification n'a pas fonctionné. Elle sera refaite automatiquement, rien à faire de votre côté."
+    + (a.meilleur ? " Le prix ci-dessous est le dernier connu." : "");
+  return a.meilleur ? "" : "Aucun prix à afficher pour l'instant.";
+}
+
+function boutonsRetrait(a) {
+  const redessiner = (id, erreur = "") => {
+    Object.assign(retrait, { id, depuis: Date.now(), erreur });
+    afficherPrix();
+  };
+  if (retrait.id !== a.id) return el("div", { class: "actions" }, [
+    el("button", { type: "button", "data-cle": `retrait-${a.id}`, "aria-label": `Ne plus suivre ${a.article}`, texte: "Ne plus suivre", clic: () => redessiner(a.id) }),
+  ]);
+  const confirmer = async (ev) => {
+    if (Date.now() - retrait.depuis < 500) return; // an accidental double tap is not a confirmation
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      if (await rpc("trouvailles_prix_retirer", { p_code: code, p_id: a.id }) !== true) throw new Error("refusé");
+      demande++; // an answer already on its way may still contain this article
+      articles = tableau(articles).filter((autre) => autre.id !== a.id);
+      ouverts.delete(a.id);
+      redessiner(null);
+      chargerPrix();
+    } catch { redessiner(a.id, "Le retrait n'a pas fonctionné. Réessayez."); }
+  };
+  return el("div", {}, [
+    el("div", { class: "etat", texte: "Cet article disparaîtra de la liste pour vous deux." }),
+    el("div", { class: "actions" }, [
+      el("button", { type: "button", "data-cle": `retrait-${a.id}`, texte: "Oui, ne plus suivre", clic: confirmer }),
+      el("button", { type: "button", "data-cle": `garder-${a.id}`, texte: "Garder", clic: () => redessiner(null) }),
+    ]),
+    retrait.erreur ? el("div", { class: "erreur", role: "alert", texte: retrait.erreur }) : null,
+  ]);
+}
+
+function cartePrix(a) {
+  const m = a.meilleur;
+  const offres = tableau(a.offres);
+  const rangMeilleur = m ? offres.findIndex((o) => o.url === m.url && o.marchand === m.marchand && o.total === m.total) : -1;
+  const autres = offres.filter((_, i) => i !== rangMeilleur);
+  const coupons = tableau(a.coupons);
+  const etat = etatArticle(a);
+
+  const plus = autres.length ? el("details", { class: "bloc", open: ouverts.has(a.id) ? "" : null }, [
+    el("summary", { "data-cle": `offres-${a.id}`, texte: !m ? `Prix vus, à confirmer (${autres.length})` : autres.length === 1 ? "1 autre offre" : `${autres.length} autres offres` }),
+    ...autres.map(autreOffre),
+  ]) : null;
+  if (plus) plus.addEventListener("toggle", () => { if (plus.open) ouverts.add(a.id); else ouverts.delete(a.id); });
+
+  return el("article", { class: "carte" }, [
+    el("div", { class: "corps" }, [
+      el("h3", { texte: a.article || "(sans nom)" }),
+      a.precision ? el("div", { class: "meta", texte: a.precision }) : null,
+      etat ? el("div", { class: "etat", texte: etat }) : null,
+      a.note ? el("div", { class: "meta", texte: a.note }) : null,
+      m ? el("div", { class: "total" }, [argent(m.total), el("small", { texte: m.complet === false ? " au total, avant livraison" : " au total" })]) : null,
+      m ? el("div", { class: "meta", texte: detailOffre(m) }) : null,
+      m ? el("div", { class: "boutique" }, ["Chez ", lienOuTexte(m.url, m.marchand || "Boutique"), " ",
+        m.confirme === false ? el("span", { class: "etiquette", texte: "prix à confirmer" }) : null]) : null,
+      m && m.titre ? el("div", { class: "meta", texte: m.titre }) : null,
+      nombre(a.plus_bas) ? el("div", { class: "note", texte: `Plus bas vu : ${argent(a.plus_bas)}${a.plus_bas_le ? `, le ${jour(a.plus_bas_le)}` : ""}` }) : null,
+      courbe(a.historique),
+      el("div", { class: "meta suivi" }, [
+        [a.verifie_le ? `Vérifié ${ilYA(a.verifie_le)}` : "Pas encore vérifié", a.qui ? `demandé par ${a.qui}` : ""].filter(Boolean).join(" · "),
+        ...(https(a.url) ? [" · ", lienOuTexte(a.url, "page\u00a0fournie")] : []),
+      ]),
+      plus,
+      coupons.length ? el("div", { class: "bloc" }, [
+        el("h4", { texte: coupons.length === 1 ? "Coupon repéré" : "Coupons repérés" }),
+        ...coupons.map(coupon),
+      ]) : null,
+      boutonsRetrait(a),
+    ]),
+  ]);
+}
+
+// Only the cards are redrawn: the form is outside, so what is being typed stays. The focused button is found again by its key.
+function afficherPrix() {
+  if (!articles) return;
+  const cle = document.activeElement?.dataset?.cle;
+  $("prix-cartes").replaceChildren(...(articles.length ? articles.map(cartePrix)
+    : [el("div", { class: "vide", texte: "Aucun article suivi. Écrivez-en un ci-dessus, le plus précisément possible." })]));
+  if (cle) [...$("prix-cartes").querySelectorAll("[data-cle]")].find((e) => e.dataset.cle === cle)?.focus({ preventScroll: true });
+  $("prix-compte").textContent = articles.length ? ` (${articles.length})` : "";
+}
+
+// Ask again every 20 s while a search is running, 10 minutes at most per new search.
+function planifierPrix() {
+  clearTimeout(minuterie);
+  const ids = tableau(articles).filter((a) => a.statut === "attente").map((a) => a.id);
+  if (ids.some((id) => !enAttente.has(id))) finAttente = Date.now() + MAX_ATTENTE;
+  enAttente = new Set(ids);
+  if (!ids.length || Date.now() > finAttente) return;
+  minuterie = setTimeout(() => { if (document.hidden) planifierPrix(); else chargerPrix(); }, PAUSE_ATTENTE);
+}
+
+async function chargerPrix() {
+  const numero = ++demande;
+  const panne = $("prix-panne");
+  try {
+    const recus = await rpc("trouvailles_prix_liste", { p_code: code });
+    if (numero !== demande) return;
+    if (!Array.isArray(recus)) throw new Error("réponse inattendue");
+    articles = recus.filter((a) => a && typeof a === "object");
+    planifierPrix();
+    afficherPrix();
+    panne.hidden = true;
+  } catch {
+    if (numero !== demande) return;
+    panne.textContent = articles ? "Veille de prix indisponible pour l'instant. Voici les derniers résultats reçus." : "Veille de prix indisponible pour l'instant.";
+    panne.hidden = false;
+    planifierPrix();
+  }
+}
+
+function messagePrix(texte, refus) {
+  const zone = $("prix-message");
+  zone.className = refus ? "erreur" : "etat";
+  zone.textContent = texte;
+  zone.hidden = !texte;
+}
+
+$("prix-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const champs = { p_article: $("prix-article"), p_precision: $("prix-precision"), p_url: $("prix-url") };
+  const envoye = Object.fromEntries(Object.entries(champs).map(([k, c]) => [k, c.value]));
+  const valeurs = Object.fromEntries(Object.entries(envoye).map(([k, v]) => [k, v.trim()]));
+  if (valeurs.p_article.length < 3) { messagePrix("Écrivez l'article en 3 caractères ou plus.", true); champs.p_article.focus(); return; }
+  if (valeurs.p_url && !https(valeurs.p_url)) {
+    messagePrix("Le lien doit commencer par https://", true);
+    $("prix-plus").open = true; champs.p_url.focus(); return;
+  }
+  const bouton = $("prix-envoi");
+  bouton.disabled = true; messagePrix("Envoi…");
+  try {
+    const r = await rpc("trouvailles_prix_ajouter", { p_code: code, p_qui: qui, ...valeurs });
+    if (r && r.ok === true) {
+      // Clear only what was sent: anything typed in the meantime stays.
+      for (const [k, c] of Object.entries(champs)) if (c.value === envoye[k]) c.value = "";
+      if (!champs.p_precision.value && !champs.p_url.value) $("prix-plus").open = false;
+      messagePrix(`Ajouté : ${valeurs.p_article}`);
+      chargerPrix();
+    } else messagePrix((r && r.erreur) || "Ajout refusé.", true);
+  } catch { messagePrix("L'ajout n'a pas fonctionné. Votre texte est conservé, réessayez dans un instant.", true); }
+  bouton.disabled = false;
+});
 
 $("qui").value = qui;
 $("entree").addEventListener("submit", (ev) => {
