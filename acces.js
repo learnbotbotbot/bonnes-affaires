@@ -31,20 +31,25 @@ function el(tag, props = {}, enfants = []) {
   return e;
 }
 
+// The first page used to keep its access under other names, as JSON: still read, so nobody has to connect again.
+const ancien = (k) => { try { const v = JSON.parse(lire(k)); return typeof v === "string" ? v : ""; } catch { return ""; } };
+
 const Acces = {
-  code: lire("trouvailles_code"),
-  qui: lire("trouvailles_qui") || "Adil",
+  code: lire("trouvailles_code") || ancien("code"),
+  qui: lire("trouvailles_qui") || ancien("who") || "Adil",
+  lienRefuse: false, // the link that opened the page was too old (7 days) or already used on 3 devices
   retenir(jeton, qui) {
-    this.code = jeton; this.qui = qui;
+    this.code = jeton; this.qui = qui; this.lienRefuse = false;
     garder("trouvailles_code", jeton); garder("trouvailles_qui", qui);
     garder("code", JSON.stringify(jeton)); garder("who", JSON.stringify(qui)); // same access for the first page
   },
   sortir() { this.code = ""; oublier("trouvailles_code"); oublier("code"); },
+  // Installed on the home screen: on the iPhone it shares nothing with Safari, where notification links open.
+  installee() { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch { return false; } },
   nom() {
     const u = navigator.userAgent;
     const a = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "Appareil";
-    const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-    return a + (app ? ", app installée" : ", navigateur");
+    return a + (this.installee() ? ", app installée" : ", navigateur");
   },
   // Values carried by the address: "#e=ticket&a=listing", or a plain anchor.
   ancre() { return new URLSearchParams(location.hash.slice(1)); },
@@ -53,36 +58,51 @@ const Acces = {
     const h = this.ancre(), billet = h.get("e");
     if (!billet) return;
     h.delete("e");
-    history.replaceState(null, "", location.pathname + location.search + (h.size ? "#" + h.toString().replace(/=$/, "") : ""));
+    const reste = h.toString().replace(/=(&|$)/g, "$1"); // not h.size: Safari knows it only since iOS 17
+    try { history.replaceState(null, "", location.pathname + location.search + (reste ? "#" + reste : "")); } catch { /* address left as it is */ }
     if (/^app-/.test(this.code)) {
       try { if (await rpc("trouvailles_verifier", { p_code: this.code }) === true) return; } catch { return; }
     }
-    try { const r = await rpc("trouvailles_entrer", { p_billet: billet, p_nom: this.nom() }); if (r) this.retenir(r.jeton, r.qui); } catch { /* the form is shown */ }
+    try {
+      const r = await rpc("trouvailles_entrer", { p_billet: billet, p_nom: this.nom() });
+      if (r) this.retenir(r.jeton, r.qui); else this.lienRefuse = true;
+    } catch { /* no network: the form is shown, or the old access goes on */ }
   },
   // Connection form, drawn in the given element.
   formulaire(zone, suite) {
     let qui = this.qui;
+    const app = this.installee();
     const message = el("div", { class: "etat", role: "status" });
-    const choix = ["Adil", "Zoé"].map((n) => el("button", { type: "button", "aria-pressed": String(n === qui), texte: n, clic: () => { qui = n; choix.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === n))); } }));
-    const envoi = el("button", { class: "oui", type: "button", texte: "Recevoir un lien sur mon cell", clic: async () => {
+    const choix = ["Adil", "Zoé"].map((n) => el("button", { class: "bouton", type: "button", "aria-pressed": String(n === qui), texte: n, clic: () => { qui = n; choix.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === n))); } }));
+    const envoi = el("button", { class: "bouton oui", type: "button", texte: "Recevoir un lien sur mon cell", clic: async () => {
       envoi.disabled = true;
       try {
         const r = await rpc("trouvailles_demander_lien", { p_qui: qui });
-        message.textContent = r === "ok" ? `Une notification arrive sur le cell de ${qui}. Touche-la, ou entre ici son code à 6 chiffres.`
+        message.textContent = r === "ok" ? (app ? `Une notification arrive sur le cell de ${qui}. Lis son code à 6 chiffres et entre-le ici.` : `Une notification arrive sur le cell de ${qui}. Touche-la, ou entre ici son code à 6 chiffres.`)
           : r === "limite" ? "Trop de demandes. Réessaie dans un quart d'heure." : "Demande refusée.";
-        if (r === "ok") chiffres.hidden = false;
+        if (r === "ok") saisie.focus();
       } catch { message.textContent = "Pas de connexion. Réessaie."; }
       setTimeout(() => { envoi.disabled = false; }, 5000);
     } });
-    const saisie = el("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", "aria-label": "Code à 6 chiffres", placeholder: "6 chiffres" });
-    const chiffres = el("form", { class: "chiffres", hidden: "" }, [saisie, el("button", { class: "oui", type: "submit", texte: "Entrer" })]);
+    // Always there: on the iPhone the app may start again while the person goes to read the notification.
+    const saisie = el("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", id: "chiffres", placeholder: "123 456" });
+    const chiffres = el("form", { class: "chiffres" }, [
+      el("label", { for: "chiffres", texte: "Code à 6 chiffres reçu dans la notification" }),
+      el("div", {}, [saisie, el("button", { class: "bouton", type: "submit", texte: "Entrer" })]),
+    ]);
     chiffres.addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      if (saisie.value.replace(/\D/g, "").length !== 6) { message.textContent = "Le code a 6 chiffres."; saisie.focus(); return; }
       try {
         const r = await rpc("trouvailles_entrer", { p_billet: saisie.value, p_nom: this.nom() });
         if (r) { this.retenir(r.jeton, r.qui); suite(); } else message.textContent = "Code refusé ou expiré. Demande un nouveau lien.";
       } catch { message.textContent = "Pas de connexion. Réessaie."; }
     });
-    zone.replaceChildren(el("h2", { texte: "Qui es-tu ?" }), el("div", { class: "choix" }, choix), envoi, message, chiffres);
+    zone.className = "carte";
+    zone.replaceChildren(
+      el("h2", { texte: "Qui es-tu ?" }),
+      this.lienRefuse ? el("p", { class: "erreur", role: "alert", texte: "Ce lien ne sert plus : il a plus de 7 jours ou a déjà connecté 3 appareils. Demandes-en un nouveau." })
+        : el("p", { class: "aide", texte: "Pas de code à retenir : un lien arrive sur ton cell et connecte cet appareil." }),
+      el("div", { class: "choix" }, choix), envoi, message, chiffres);
   },
 };

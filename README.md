@@ -2,11 +2,15 @@
 
 Page « Trouvailles » d'Adil et Zoé : gratuit et bonnes affaires du Grand Vancouver.
 
-- Trois onglets : Trouvailles (fil trié, temps d'auto et essence aller-retour au prix du jour), Notre liste (partagée, itinéraire, message au vendeur, tournée Google Maps) et Recherches (ajout ou retrait de recherches, mode auto, réglages de trajet).
-- Les trouvailles sont lues dans Supabase (table `trouvailles_etat`, lecture seule pour la page).
-- Les votes, recherches et idées passent par la fonction `trouvailles_envoyer`, protégée par un code ; `trouvailles_votes` montre à chacun les réponses de l'autre.
-- « À Adil » et « À Zoé » passent par la fonction `trouvailles-partager`, qui envoie une notification ntfy sur le cell de l'autre (les sujets privés ne sont pas dans ce dépôt public).
-- Une tâche planifiée met l'état à jour trois fois par jour (annonces, prix de l'essence, mode auto).
+- Trois pages, même menu et même allure (`commun.css`, clair et sombre, sans police ni bibliothèque extérieure) :
+  `liste.html` (Notre liste : alertes des deux derniers jours, ce qu'on veut, veille de prix), `index.html` (Trouvailles : le fil
+  refait trois fois par jour, rabais, liquidations, recherches) et `reglages.html` (Réglages).
+- Accès sans code à retenir (`acces.js`) : le lien d'une notification connecte l'appareil ; sinon la page envoie un lien et un
+  code à 6 chiffres sur le cell. Sur l'iPhone, Safari et l'app installée sont deux appareils.
+- « Envoyer à Zoé / Adil » passe par la fonction `trouvailles-rapide`, qui envoie la notification par la base
+  (les sujets ntfy ne sont pas dans ce dépôt public).
+- `sw.js` : à chaque changement de `commun.css` ou d'`acces.js`, monter le numéro `?v=` dans les trois pages, dans `BASE` et dans `CACHE`.
+- `icons/notif-192.png` : icône des notifications (la feuille seule, lisible en petit) ; `icon-192.png` reste l'icône de l'app.
 
 ## Installer sur le cell
 

@@ -1,10 +1,117 @@
-/* Shared by the list and the settings: navigation and connection form. */
-.menu { max-width: 640px; margin: 0 auto; padding: 12px 12px 0; display: flex; gap: 6px; }
-.menu a { flex: 1; text-align: center; padding: 10px 4px; border-radius: 999px; border: 1px solid var(--bord); background: #fff; color: var(--encre); text-decoration: none; font-size: 14px; }
-.menu a[aria-current] { background: var(--vert); border-color: var(--vert); color: #fff; font-weight: 600; }
-#entree { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 16px; margin-top: 18px; display: grid; gap: 12px; justify-items: start; }
+/* Trouvailles, one look for the three pages (Notre liste, Trouvailles, Réglages): colours, type, menu, cards, buttons,
+   forms and messages. No outside font, no library. Light and dark follow the phone. */
+:root {
+  --fond: #f4f1ea; --carte: #ffffff; --creux: #ebe7dc; --encre: #1d2a24; --gris: #58645d; --bord: #e0dbcf;
+  --vert: #1a7a42; --sur-vert: #ffffff; --vert-texte: #176b3a; --vert-doux: #e3f1e7; --foret: #1f3b2d;
+  --non: #9c3626; --ombre: 0 1px 0 rgba(29, 42, 36, .04), 0 8px 20px -14px rgba(29, 42, 36, .35);
+  --r-carte: 16px; --r-bouton: 12px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #0f1512; --carte: #18211c; --creux: #222d27; --encre: #e9f0eb; --gris: #a3b3a9; --bord: #2c3831;
+    --vert: #58c486; --sur-vert: #0c1a12; --vert-texte: #74d49d; --vert-doux: #1c3326; --foret: #223f31;
+    --non: #ff9d88; --ombre: 0 1px 0 rgba(0, 0, 0, .3), 0 8px 22px -12px rgba(0, 0, 0, .8);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; background: var(--fond); }
+body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--encre);
+  -webkit-font-smoothing: antialiased; min-height: 100vh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + 96px) env(safe-area-inset-left, 0px); }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--vert-texte); outline-offset: 2px; border-radius: 6px; }
+
+/* Type scale: 24 page title, 18 section, 17 card title, 16 text, 14 secondary, 13 small print. */
+.page { max-width: 640px; margin: 0 auto; padding: 0 16px; }
+.tete { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 20px; }
+h1 { font-size: 24px; line-height: 1.15; font-weight: 750; letter-spacing: -.02em; margin: 0; }
+.tete small { color: var(--gris); font-size: 13px; text-align: right; }
+h2 { font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; margin: 28px 0 4px; }
+h2 .nb { color: var(--gris); font-weight: 500; font-size: 14px; margin-left: 6px; }
+.aide { color: var(--gris); font-size: 14px; margin: 0 0 10px; }
+h2 + .grille, h2 + .carte, h2 + form, h2 + div { margin-top: 10px; }
+.meta { color: var(--gris); font-size: 14px; }
+.etat { font-size: 14px; }
+.erreur { color: var(--non); font-size: 14px; }
+
+/* Menu: the same three pages everywhere. Under the thumb on a phone, at the top on a wide screen. */
+.menu { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  width: min(calc(100% - 24px), 440px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 5px; border-radius: 22px;
+  background: var(--foret); box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .55); }
+.menu a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 6px 4px;
+  border-radius: 17px; color: rgba(255, 255, 255, .78); text-decoration: none; font-size: 12px; font-weight: 600; }
+.menu svg { width: 22px; height: 22px; }
+.menu a[aria-current] { background: rgba(255, 255, 255, .16); color: #fff; }
+.menu a:focus-visible { outline-color: #fff; outline-offset: -3px; border-radius: 17px; }
+@media (min-width: 860px) {
+  body { padding-bottom: 48px; padding-top: 76px; }
+  .menu { top: 14px; bottom: auto; width: 420px; }
+  .menu a { flex-direction: row; gap: 8px; min-height: 40px; font-size: 14px; }
+  .menu svg { width: 18px; height: 18px; }
+}
+
+/* Cards */
+.carte { background: var(--carte); border: 1px solid var(--bord); border-radius: var(--r-carte); box-shadow: var(--ombre); }
+.grille { display: grid; gap: 12px; }
+
+/* Buttons: one filled action per group, the others outlined, the rest as quiet links. All at least 44 px high. */
+.bouton, .calme { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; cursor: pointer;
+  text-decoration: none; font-size: 15px; font-weight: 600; text-align: center; }
+.bouton { padding: 8px 16px; border: 1px solid var(--bord); border-radius: var(--r-bouton); background: var(--carte); color: var(--encre); }
+.bouton.oui { background: var(--vert); border-color: var(--vert); color: var(--sur-vert); font-weight: 700; }
+.bouton.danger { color: var(--non); }
+.bouton[aria-pressed="true"]:not(.oui) { background: var(--encre); border-color: var(--encre); color: var(--fond); }
+.bouton:active, .calme:active { transform: scale(.98); }
+.bouton:disabled, .calme:disabled { opacity: .5; cursor: default; }
+.calme { padding: 8px 6px; border: 0; background: none; color: var(--vert-texte); border-radius: 8px; }
+.calme.danger { color: var(--non); }
+
+/* Forms: 16 px at least, or the iPhone zooms into the field. */
+label { display: grid; gap: 4px; font-size: 14px; color: var(--gris); }
+input[type="text"], input[type="number"], input:not([type]), select, textarea { font-size: 16px; min-width: 0; max-width: 100%; color: var(--encre); background: var(--carte);
+  padding: 10px 12px; border: 1px solid var(--bord); border-radius: var(--r-bouton); }
+input::placeholder, textarea::placeholder { color: var(--gris); opacity: .8; }
+
+/* Empty, loading and broken states */
+.vide { border: 1px dashed var(--bord); border-radius: var(--r-carte); padding: 18px 16px; color: var(--gris); font-size: 15px; text-align: center; }
+.vide b { display: block; color: var(--encre); font-size: 16px; margin-bottom: 2px; }
+.vide .bouton { margin-top: 12px; }
+.attente::before { content: ""; display: block; width: 22px; height: 22px; margin: 0 auto 8px; border-radius: 50%; border: 3px solid var(--bord); border-top-color: var(--vert);
+  animation: tourne .9s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.bandeau { background: var(--vert-doux); border-radius: var(--r-carte); padding: 12px 14px; margin-top: 14px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.bandeau .calme { min-height: 36px; padding: 4px 0; text-decoration: underline; }
+
+/* Short message at the bottom, above the menu */
+.avis { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); max-width: calc(100% - 32px);
+  background: var(--encre); color: var(--fond); padding: 11px 16px; border-radius: 14px; font-size: 15px; font-weight: 600; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .5); }
+@media (min-width: 860px) { .avis { bottom: 24px; } }
+
+/* The round green sticker, for free things only; a price stays small and quiet. */
+.gratuit { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--vert); color: var(--sur-vert);
+  font-weight: 800; font-size: 14.5px; letter-spacing: -.01em; transform: rotate(-8deg); border: 2px solid rgba(255, 255, 255, .6); box-shadow: 0 3px 10px -3px rgba(0, 0, 0, .45); }
+.prix { background: rgba(255, 255, 255, .94); color: #1d2a24; border-radius: 8px; padding: 2px 8px; font-size: 14px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+
+/* Connection form */
+#entree { padding: 18px 16px; margin-top: 18px; display: grid; gap: 12px; justify-items: start; }
 #entree h2 { margin: 0; }
+#entree p { margin: 0; }
 .choix { display: flex; gap: 8px; }
-.choix [aria-pressed="true"] { background: var(--encre); color: #fff; border-color: var(--encre); }
-.chiffres { all: unset; display: flex; gap: 8px; }
-.chiffres input { width: 9em; font-size: 18px; letter-spacing: .1em; }
+.chiffres { all: unset; display: grid; gap: 6px; width: 100%; border-top: 1px solid var(--bord); padding-top: 12px; }
+.chiffres div { display: flex; gap: 8px; }
+.chiffres input { width: 9em; font-size: 18px; letter-spacing: .12em; }
+
+/* Switch */
+.bascule { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; margin: 0; padding: 0; border-radius: 999px; background: #8d968f; position: relative; border: 0; cursor: pointer; transition: background .15s; }
+.bascule::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.bascule:checked { background: var(--vert); }
+.bascule:checked::after { transform: translateX(20px); }
+.bascule:disabled { opacity: .6; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
