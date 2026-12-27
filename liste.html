@@ -395,6 +395,21 @@ function boutonsRetrait(a) {
   ]);
 }
 
+// Amazon product number, read in the address of an offer or of the page they gave.
+function asin(a) {
+  for (const u of [a.url, ...tableau(a.offres).map((o) => o.url)]) {
+    const m = https(u) && u.match(/^https:\/\/(?:www\.)?amazon\.ca\/(?:.*\/)?(?:dp|gp\/product)\/([A-Z0-9]{10})(?:[/?]|$)/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+// Price history on Amazon.ca: plain links the person opens, these sites are never read by Trouvailles.
+function historiqueAmazon(a) {
+  const n = asin(a);
+  return n ? el("div", { class: "meta" }, ["Historique sur Amazon.ca : ", lienOuTexte(`https://ca.camelcamelcamel.com/product/${n}`, "Camel"), " · ", lienOuTexte(`https://keepa.com/#!product/6-${n}`, "Keepa")]) : null;
+}
+
 function cartePrix(a) {
   const m = a.meilleur;
   const offres = tableau(a.offres);
@@ -422,6 +437,7 @@ function cartePrix(a) {
       m && m.titre ? el("div", { class: "meta", texte: m.titre }) : null,
       nombre(a.plus_bas) ? el("div", { class: "note", texte: `Plus bas vu : ${argent(a.plus_bas)}${a.plus_bas_le ? `, le ${jour(a.plus_bas_le)}` : ""}` }) : null,
       courbe(a.historique),
+      historiqueAmazon(a),
       el("div", { class: "meta suivi" }, [
         [a.verifie_le ? `Vérifié ${ilYA(a.verifie_le)}` : "Pas encore vérifié", a.qui ? `demandé par ${a.qui}` : ""].filter(Boolean).join(" · "),
         ...(https(a.url) ? [" · ", lienOuTexte(a.url, "page\u00a0fournie")] : []),
