@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trouvailles">
+<title>Trouvailles · La cueillette</title>
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1512" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="commun.css?v=15">
+<style>
+  /* La cueillette : seulement ce qui est propre à cette page ; l'allure commune est dans commun.css. */
+  :root { --ambre: #8a5a00; --ambre-doux: #fbefd0; }
+  @media (prefers-color-scheme: dark) { :root { --ambre: #f0c36a; --ambre-doux: #3a2e12; } }
+  /* Une page qui ne défile pas : la pile tient dans l'écran, le menu reste sous le pouce. */
+  html, body { height: 100%; }
+  body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; overscroll-behavior: none; }
+  .page { height: 100%; display: flex; flex-direction: column; }
+  .tete { padding-top: 12px; flex: none; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #attente, #entree { margin-top: 18px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  #jeu { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 10px; width: 100%; max-width: 440px; margin: 0 auto; }
+  @media (min-width: 860px) { #jeu { max-height: 780px; } }
+
+  /* Le fil : un trait par fiche. On voit la fin dès le début. */
+  .fil { display: flex; gap: 4px; flex: none; }
+  .fil i { flex: 1; height: 4px; border-radius: 2px; background: var(--bord); transition: background .2s; }
+  .fil i.ici { background: var(--encre); }
+  .fil i.non { background: var(--gris); opacity: .55; }
+  .fil i.oui, .fil i.parle { background: var(--vert); }
+
+  /* La pile : trois fiches au plus dans la page, celle du dessus suit le doigt. */
+  .pile { flex: 1; min-height: 0; position: relative; --p: 0; margin-bottom: 14px; }
+  .fiche { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; will-change: transform; transform-origin: 50% 100%;
+    transition: transform .28s cubic-bezier(.2, .8, .3, 1), opacity .28s; cursor: grab; }
+  .fiche.tenue { transition: none; cursor: grabbing; }
+  .fiche.tenue, .fiche[data-sort] { transform-origin: 50% 60%; } /* sous le doigt, elle tourne autour de son milieu ; au repos, la pile s'aligne par le bas */
+  .fiche.c0 { z-index: 3; }
+  .fiche.c1 { z-index: 2; transform: translateY(calc(9px * (1 - var(--p)))) scale(calc(.95 + .05 * var(--p))); }
+  .fiche.c2 { z-index: 1; transform: translateY(calc(18px - 9px * var(--p))) scale(calc(.9 + .05 * var(--p))); opacity: .7; }
+  .fiche.c1, .fiche.c2 { pointer-events: none; }
+  .fiche[data-sort] { z-index: 4; pointer-events: none; }
+  .fiche:focus-visible { outline-offset: -3px; border-radius: 22px; }
+
+  .photo { flex: 1 1 0; min-height: 96px; position: relative; background: var(--creux); overflow: hidden; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .photo .feuille { position: absolute; inset: 0; margin: auto; width: 96px; height: 96px; color: var(--bord); }
+  .photo .gratuit, .photo .prix { position: absolute; left: 14px; bottom: 14px; }
+  .photo .prix { font-size: 17px; padding: 4px 11px; border-radius: 10px; }
+  .photo .gratuit { width: 76px; height: 76px; font-size: 16px; }
+  .voir { position: absolute; right: 8px; bottom: 8px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 22px;
+    background: rgba(15, 21, 18, .62); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .voir:focus-visible { outline-color: #fff; }
+
+  /* Les tampons : ce que le geste va dire, écrit sur la photo avant qu'on lâche. */
+  .tampon { position: absolute; padding: 3px 12px; border: 3px solid currentColor; border-radius: 10px; background: var(--carte); font-size: 21px; font-weight: 800;
+    letter-spacing: .02em; text-transform: uppercase; opacity: 0; pointer-events: none; white-space: nowrap; }
+  .tampon.oui { left: 16px; top: 20px; transform: rotate(-9deg); color: var(--vert-texte); opacity: var(--t-oui, 0); }
+  .tampon.non { right: 16px; top: 20px; transform: rotate(9deg); color: var(--non); opacity: var(--t-non, 0); }
+  .tampon.parle { left: 50%; bottom: 76px; transform: translateX(-50%) rotate(-3deg); color: var(--encre); font-size: 18px; opacity: var(--t-parle, 0); }
+
+  .corps { flex: none; padding: 12px 16px 14px; }
+  .motif { font-size: 13px; color: var(--vert-texte); font-weight: 700; }
+  .titre { font-size: 19px; line-height: 1.22; font-weight: 680; letter-spacing: -.01em; margin: 1px 0 3px; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .note { margin-top: 5px; font-size: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .lui { margin-top: 5px; font-size: 14px; font-weight: 700; color: var(--vert-texte); }
+  /* Le verdict d'ami : seulement si le serveur l'a écrit. */
+  .verdict { margin-top: 10px; padding: 9px 12px; border-radius: 12px; border-left: 4px solid var(--vert); background: var(--vert-doux); font-size: 15px; }
+  .verdict small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gris); }
+  .verdict b { font-size: 17px; }
+  .verdict.negocie { border-color: var(--ambre); background: var(--ambre-doux); }
+  .verdict.negocie b { color: var(--ambre); }
+  .verdict.prends b { color: var(--vert-texte); }
+  .verdict.passe { border-color: var(--gris); background: var(--creux); }
+  .verdict span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .avec-verdict .note { -webkit-line-clamp: 2; }
+  /* Petit écran : la photo d'abord. La raison se raccourcit, puis cède la place au verdict. */
+  @media (max-height: 700px) { .note { -webkit-line-clamp: 2; } .corps { padding-top: 10px; } .avec-verdict .note { -webkit-line-clamp: 1; } }
+
+  /* La couverture : le début du rituel, et la leçon de geste. Elle part comme une fiche. */
+  .couv { background: var(--foret); border-color: var(--foret); color: #fff; justify-content: flex-end; padding: 24px 22px; }
+  .couv .panier { position: absolute; right: -60px; bottom: -50px; width: 260px; height: 260px; color: rgba(255, 255, 255, .07); }
+  .eventail { position: absolute; left: 0; right: 0; top: 34px; height: 150px; display: flex; justify-content: center; pointer-events: none; }
+  .eventail span { width: 104px; height: 134px; margin: 0 -14px; border-radius: 14px; border: 4px solid #fff; background: var(--creux) center / cover no-repeat; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .55); }
+  .eventail span:nth-child(1) { transform: rotate(-11deg) translateY(12px); }
+  .eventail span:nth-child(2) { transform: translateY(-4px); z-index: 1; }
+  .eventail span:nth-child(3) { transform: rotate(10deg) translateY(14px); }
+  @media (max-height: 740px) { .eventail { top: 18px; } .eventail span { width: 84px; height: 108px; } }
+  .couv .jour { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
+  .couv h2 { font-size: 34px; line-height: 1.05; font-weight: 780; letter-spacing: -.03em; margin: 6px 0 10px; }
+  .couv p { margin: 0; font-size: 18px; line-height: 1.35; color: rgba(255, 255, 255, .92); }
+  .couv .horsligne { margin-top: 10px; font-size: 14px; color: rgba(255, 255, 255, .75); }
+  .couv ul { list-style: none; margin: 22px 0 0; padding: 16px 0 0; border-top: 1px solid rgba(255, 255, 255, .2); display: grid; gap: 10px; font-size: 16px; font-weight: 600; }
+  .couv li { display: flex; align-items: center; gap: 12px; }
+  .couv li i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, .14); font-style: normal; font-size: 18px; }
+  .couv li:first-child i { background: #fff; color: #1f3b2d; }
+
+  @media (max-height: 600px) { .tete { padding-top: 6px; } h1 { font-size: 20px; } .avec-verdict .note { display: none; } .verdict { margin-top: 6px; padding: 6px 10px; } .couv h2 { font-size: 28px; } .couv ul { margin-top: 12px; padding-top: 12px; gap: 6px; } .eventail { display: none; } }
+
+  /* Les boutons font exactement ce que font les gestes. */
+  .gestes { flex: none; display: grid; grid-template-columns: 52px minmax(52px, .7fr) 1.9fr 1.35fr; gap: 8px; }
+  .gestes .bouton { min-height: 52px; padding: 6px 4px; white-space: nowrap; border-radius: 16px; line-height: 1.15; transition: transform .12s, background .12s; }
+  .gestes .bouton.vise { transform: scale(1.07); }
+  .gestes #b-non.vise { background: var(--non); border-color: var(--non); color: var(--carte); }
+  .gestes #b-parle.vise { background: var(--encre); border-color: var(--encre); color: var(--fond); }
+  .gestes svg { width: 22px; height: 22px; }
+  .gestes.depart { grid-template-columns: 1fr; }
+  @media (max-width: 359px) { .gestes .bouton { white-space: normal; font-size: 14px; } }
+  .clavier { display: none; text-align: center; margin: 0; }
+  @media (hover: hover) and (min-width: 860px) { .clavier { display: block; } }
+
+  /* La fin : le panier, ce qu'il reste à faire, et rien d'autre à faire défiler. */
+  #fin, #rien { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; width: 100%; max-width: 440px; margin: 0 auto; padding: 14px 0 8px; }
+  .bilan { text-align: center; padding: 8px 0 4px; }
+  .bilan svg { width: 104px; height: 104px; color: var(--vert); }
+  .bilan .coche { stroke-dasharray: 30; stroke-dashoffset: 30; animation: trace .5s .25s ease-out forwards; }
+  .bilan .anse { stroke-dasharray: 60; stroke-dashoffset: 60; animation: trace .6s ease-out forwards; }
+  @keyframes trace { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .bilan .coche, .bilan .anse { stroke-dashoffset: 0; } }
+  .bilan h2 { font-size: 30px; letter-spacing: -.03em; margin: 2px 0 4px; }
+  .bilan p { margin: 0; color: var(--gris); font-size: 15px; }
+  .bilan .chiffres-fin { color: var(--encre); font-weight: 600; margin-top: 6px; }
+  .prise { display: grid; grid-template-columns: 72px 1fr; gap: 12px; padding: 10px; align-items: center; }
+  .prise .vignette { width: 72px; height: 72px; border-radius: 12px; background: var(--creux) center / cover no-repeat; }
+  .prise .nom { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .prise .liens { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+  .prise .liens .oui { flex: 1; }
+  .suite { display: grid; gap: 8px; margin-top: 16px; justify-items: stretch; }
+  .suite .calme { justify-self: center; }
+  #fin h3 { font-size: 14px; font-weight: 700; color: var(--gris); margin: 18px 0 8px; }
+  /* Le message se met en haut : en bas, il cacherait les boutons de tri. */
+  .avis { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; align-items: center; }
+  @media (min-width: 860px) { .avis { bottom: auto; top: 76px; } }
+  .avis .calme { min-height: 0; padding: 0 0 0 12px; color: inherit; text-decoration: underline; }
+</style>
+</head>
+<body>
+<nav class="menu" aria-label="Pages">
+  <a href="pile.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h17l-1.6 9h-13.8l-1.6-9Z"/><path d="M8 10l4-6 4 6"/></svg>Cueillette</a>
+  <a href="liste.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>Notre liste</a>
+  <a href="carte.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5 9 4.5l6 2 5.5-2v13L15 19.500l-6-2-5.5 2Z"/><path d="m10.5 10 3.5 3.500m0-3.5-3.5 3.5"/></svg>Carte</a>
+  <a href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>Trouvailles</a>
+  <a href="reglages.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Réglages</a>
+</nav>
+<div class="page">
+<header class="tete">
+  <h1>La cueillette</h1>
+  <small id="maj"></small>
+</header>
+<main>
+  <div id="attente" class="vide attente" role="status">Chargement…</div>
+  <div id="entree" hidden></div>
+  <section id="jeu" aria-label="Fiches à trier" hidden>
+    <div id="fil" class="fil" aria-hidden="true"></div>
+    <div id="pile" class="pile"></div>
+    <div id="gestes" class="gestes">
+      <button class="bouton" id="b-retour" type="button" aria-label="Annuler le dernier geste" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="bouton" id="b-non" type="button">Non</button>
+      <button class="bouton" id="b-parle" type="button"></button>
+      <button class="bouton oui" id="b-oui" type="button">Je le veux</button>
+      <button class="bouton oui" id="b-depart" type="button" hidden>C'est parti</button>
+    </div>
+    <p class="aide clavier">Clavier : ← non · ↑ j'en parle · → je le veux · Z annule · Entrée ouvre l'annonce</p>
+  </section>
+  <section id="fin" aria-label="Fin de la cueillette" hidden></section>
+  <section id="rien" hidden></section>
+  <p id="voix" class="sr" aria-live="polite"></p>
+</main>
+</div>
+<div id="avis" class="avis" role="status" hidden></div>
+<script src="acces.js?v=15"></script>
+<script>
+// Trouvailles, « La cueillette » : les trouvailles du moment, une fiche à la fois, triées au pouce en deux minutes.
+// Droite : je le veux. Gauche : non. Haut : j'en parle à l'autre. Un début (la couverture), un milieu (la pile), une fin (le panier).
+// Mêmes données et mêmes réponses que « Notre liste » et « Trouvailles » : rien de nouveau n'est demandé au serveur.
+let qui = Acces.qui;
+const $ = (id) => document.getElementById(id);
+const autre = () => (qui === "Adil" ? "Zoé" : "Adil");
+const https = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
+const REDUIT = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const POIGNEE = 12;     // fiches par cueillette : assez pour deux minutes, jamais un fil sans fin
+const DELAI = 5000;     // un geste part au serveur après 5 s, ou dès le geste suivant : d'ici là, l'annuler n'envoie rien
+const SEUIL = 96, SEUIL_HAUT = 104, VIF = 0.55; // px, px, px par ms : au-delà, le geste compte
+
+// ---------- Mémoire de l'appareil (toujours gardée : le navigateur peut refuser) ----------
+const lireJson = (k, d) => { try { const v = JSON.parse(lire(k)); return v ?? d; } catch { return d; } };
+const garderJson = (k, v) => garder(k, JSON.stringify(v));
+const aujourdhui = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
+let file = lireJson("trouvailles_pile_file", []);  // réponses données sans réseau, à envoyer au retour
+let jour = lireJson("trouvailles_pile_jour", null); // le panier d'aujourd'hui, pour retrouver l'écran de fin
+if (!jour || jour.jour !== aujourdhui() || jour.qui !== qui) jour = { jour: aujourdhui(), qui, ms: 0, faits: [] };
+const garderJour = () => garderJson("trouvailles_pile_jour", jour);
+const garderFile = () => garderJson("trouvailles_pile_file", file);
+
+// ---------- Appels au serveur ----------
+// Comme rpc() d'acces.js, avec « keepalive » : une réponse en route survit à la fermeture de la page.
+async function appel(nom, corps) {
+  const r = await fetch(`${SB}/rest/v1/rpc/${nom}`, { method: "POST", keepalive: true,
+    headers: { apikey: CLE, Authorization: "Bearer " + CLE, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  if (!r.ok) throw new Error("réseau " + r.status);
+  return r.json();
+}
+// Une réponse : { id, cle | n, dir } avec dir = "oui", "non", "parle", ou "" pour retirer sa réponse.
+// Renvoie vrai si le serveur l'a prise, faux s'il l'a refusée ; lève une erreur sans réseau.
+async function pousser(a) {
+  const duFil = Number.isInteger(a.n);
+  if (a.dir === "parle") {
+    // Le seul message entre les deux, par la voie rapide, exactement comme « Notre liste » et « Trouvailles ».
+    const r = await fetch(`${SB}/functions/v1/trouvailles-rapide`, { method: "POST", keepalive: true, headers: { apikey: CLE, "Content-Type": "application/json" },
+      body: JSON.stringify({ avis: { ...(duFil ? { n: a.n } : { cle: a.cle }), qui, v: "partage", code: Acces.code } }) });
+    if (r.status >= 500 || r.status === 429) throw new Error("réseau " + r.status);
+    const pris = r.ok && (await r.json()).envoye === true;
+    if (pris && duFil) { await appel("trouvailles_envoyer", { p_code: Acces.code, p_kind: "vote", p_value: "oui", p_item_n: a.n, p_who: qui }).catch(() => {}); retenirVote(a.n, "oui"); }
+    return pris;
+  }
+  if (duFil) { // annonce du fil « Trouvailles » : un vote, comme sur cette page-là
+    if (!a.dir) { retenirVote(a.n, ""); return true; }
+    const r = await appel("trouvailles_envoyer", { p_code: Acces.code, p_kind: "vote", p_value: a.dir, p_item_n: a.n, p_who: qui });
+    if (r === "ok") retenirVote(a.n, a.dir);
+    return r === "ok";
+  }
+  return (await appel("trouvailles_liste_avis", { p_code: Acces.code, p_cle: a.cle, p_qui: qui, p_v: a.dir })) === true;
+}
+// La page « Trouvailles » garde mes votes sous « mine » : on écrit au même endroit, pour qu'elle les montre.
+function retenirVote(n, v) { const m = lireJson("mine", {}); if (v) m[n] = v; else delete m[n]; garderJson("mine", m); }
+
+// Envoie ce qui attend depuis une panne de réseau. S'arrête à la première panne ; abandonne une réponse refusée 5 fois.
+let vidage = false;
+async function vider() {
+  if (vidage || !file.length || !Acces.code) return;
+  vidage = true;
+  try {
+    while (file.length) {
+      const a = file[0];
+      try { await pousser(a); file.shift(); }
+      catch { a.essais = (a.essais || 0) + 1; if (a.essais >= 5) file.shift(); garderFile(); break; }
+      garderFile();
+    }
+  } finally { vidage = false; }
+  if (!file.length && $("maj").textContent === "Hors ligne") enTete();
+}
+addEventListener("online", vider);
+
+// ---------- Les fiches ----------
+const SOURCES = { craigslist: "Craigslist", kijiji: "Kijiji", karrot: "Karrot", trashnothing: "Trash Nothing", "ventes de garage": "Vente de garage" };
+const prixTexte = (f) => (f.gratuit ? "Gratuit" : f.source === "ventes de garage" ? "Vente de garage" : f.prix === null || f.prix === undefined ? "Prix à voir" : `${f.prix} $`);
+function ilYA(iso) {
+  if (!iso) return "";
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (!(min >= 0)) return "";
+  if (min < 60) return `il y a ${min} min`;
+  if (min < 48 * 60) return `il y a ${Math.round(min / 60)} h`;
+  return `il y a ${Math.round(min / 1440)} j`;
+}
+const nombre = (v) => { const m = String(v ?? "").replace(/\s/g, "").replace(",", ".").match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+// Champs d'IA, s'ils sont là : verdict, offre, pourquoi, message. Tout le reste marche sans eux.
+const VERDICTS = { prends: () => "Prends-le.", negocie: (f) => (Number.isFinite(f.offre) && f.offre > 0 ? `Négocie à ${f.offre} $.` : "Négocie."), passe: () => "Passe ton tour." };
+const ia = (x) => ({ verdict: VERDICTS[x.verdict] ? x.verdict : null, offre: Number.isFinite(Number(x.offre)) && x.offre !== null ? Math.round(Number(x.offre)) : null,
+  pourquoi: typeof x.pourquoi === "string" ? x.pourquoi.slice(0, 240) : "", message: typeof x.message === "string" ? x.message.slice(0, 600) : "", valeur: Number.isFinite(Number(x.valeur)) && x.valeur ? Number(x.valeur) : null });
+
+// Message au vendeur : celui du serveur s'il existe ; sinon le même que « Notre liste » (offre autour de 80 %).
+function messageVendeur(f) {
+  if (f.message) return f.message;
+  if (f.gratuit || f.prix === null || f.prix === undefined || f.prix < 10) return "Hi! Is this still available? I can pick it up today.";
+  const offre = f.offre || Math.max(5, Math.round(f.prix * 0.8 / 5) * 5);
+  return `Hi! Is this still available? I can pick it up today. Would you take $${offre}?`;
+}
+
+// Une alerte de la voie rapide (trouvailles_liste) et une annonce du fil (trouvailles_etat) deviennent la même fiche.
+const deAlerte = (a) => ({ id: a.cle, cle: a.cle, titre: a.titre || "(sans titre)", prix: a.prix, gratuit: !!a.gratuit, lieu: a.lieu || "", url: https(a.url), img: https(a.img),
+  source: a.source, motif: a.motif === "pépite" ? "Pépite" : a.motif ? `Pour : ${a.motif}` : "", note: a.note || "", le: a.alerte_le, lui: (a.avis || {})[autre()] === "oui", ...ia(a) });
+const deFil = (i) => ({ id: "page:" + i.n, n: i.n, titre: i.title || "(sans titre)", prix: i.priceType === "free" ? 0 : nombre(i.price), gratuit: i.priceType === "free", lieu: i.place || "",
+  url: https(i.url), img: https(i.img), source: String(i.source || "").toLowerCase(), motif: i.star ? "Coup de cœur" : "Du fil Trouvailles", note: i.note || "", le: i.seen, lui: false, ...ia(i) });
+
+// Ce qu'il reste à trier pour moi, dans l'ordre : ce que l'ami conseille de prendre, le gratuit (il part vite), puis le plus frais.
+function composer(alertes, etat, votes) {
+  const faites = new Set([...file.map((a) => a.id), ...jour.faits.map((x) => x.id), ...histo.map((g) => g.f.id)]);
+  const fiches = alertes.filter((a) => a && a.cle && a.alerte_le && !(a.avis || {})[qui] && !Object.values(a.avis || {}).includes("pris") && !faites.has(a.cle)).map(deAlerte);
+  const vues = new Set(fiches.map((f) => f.url).filter(Boolean));
+  if (etat && Array.isArray(etat.items)) {
+    const mine = lireJson("mine", {}), dernier = {};
+    for (const v of votes) dernier[v.item_n + "|" + v.who] = v.value; // triés du plus vieux au plus récent : le dernier compte
+    const parti = new Set(votes.filter((v) => v.value === "pris").map((v) => v.item_n));
+    for (const i of etat.items) {
+      if (!i || !Number.isInteger(i.n) || faites.has("page:" + i.n) || mine[i.n] || dernier[i.n + "|" + qui] || parti.has(i.n)) continue;
+      if (!(i.star || i.batch === etat.batch)) continue; // du fil, seulement les coups de cœur et le dernier passage
+      const h = (Date.now() - Date.parse(i.seen)) / 36e5;
+      if (!(h >= 0) || h > (i.priceType === "free" ? 12 : 48) || vues.has(i.url)) continue; // trop vieux : sûrement parti
+      fiches.push(deFil(i));
+    }
+  }
+  const ordre = { prends: 0, negocie: 1, passe: 3 };
+  const rangDe = (f) => (f.verdict ? ordre[f.verdict] : f.gratuit ? 1 : 2);
+  return fiches.sort((a, b) => rangDe(a) - rangDe(b) || Date.parse(b.le || 0) - Date.parse(a.le || 0));
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function dessin(classe, chemins, props = {}) {
+  const s = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: classe, ...props })) s.setAttribute(k, v);
+  for (const [d, c] of chemins) { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); if (c) p.setAttribute("class", c); s.append(p); }
+  return s;
+}
+const PANIER = [["M3.5 10h17l-1.6 9h-13.8l-1.6-9Z"], ["M8 10l4-6 4 6", "anse"]];
+const FEUILLE = [["M5 19c0-8 5-13 14-14 0 9-5 14-13 14"], ["M5 19c3-5 6-8 10-10"]];
+
+function fiche(f) {
+  const photo = el("div", { class: "photo" }, [dessin("feuille", FEUILLE)]);
+  if (f.img) {
+    const img = el("img", { src: f.img, alt: "", draggable: "false", decoding: "async", referrerpolicy: "no-referrer" });
+    img.addEventListener("error", () => img.remove()); // photo partie : la feuille reste
+    photo.append(img);
+  }
+  photo.append(
+    f.gratuit ? el("span", { class: "gratuit", texte: "Gratuit" }) : el("span", { class: "prix", texte: prixTexte(f) }),
+    f.url ? el("a", { class: "voir", href: f.url, target: "_blank", rel: "noopener", texte: "Voir l'annonce ↗" }) : null,
+    el("span", { class: "tampon oui", texte: "Je le veux" }), el("span", { class: "tampon non", texte: "Non" }), el("span", { class: "tampon parle", texte: `J'en parle à ${autre()}` }));
+  const v = f.verdict ? el("div", { class: "verdict " + f.verdict }, [el("small", { texte: "Verdict d'ami" }), el("b", { texte: VERDICTS[f.verdict](f) }), f.pourquoi ? el("span", { texte: f.pourquoi }) : null]) : null;
+  return el("article", { class: "carte fiche", tabindex: "-1", "aria-label": `${f.titre}, ${prixTexte(f)}${f.lieu ? ", " + f.lieu : ""}` }, [
+    photo,
+    el("div", { class: "corps" }, [
+      f.motif ? el("div", { class: "motif", texte: f.motif }) : null,
+      el("div", { class: "titre", texte: f.titre }),
+      el("div", { class: "meta", texte: [f.lieu, SOURCES[f.source] || f.source, ilYA(f.le)].filter(Boolean).join(" · ") }),
+      f.note ? el("div", { class: "note", texte: f.note }) : null,
+      f.lui ? el("div", { class: "lui", texte: `${autre()} le veut déjà` }) : null,
+      v,
+    ]),
+  ]);
+}
+
+function couverture(n, gratuits, apercu) {
+  const h = new Date().getHours();
+  const salut = h >= 5 && h < 12 ? "Bon matin" : h >= 12 && h < 18 ? "Bon après-midi" : "Bonsoir";
+  const date = new Date().toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" });
+  const quoi = n === 1 ? "Une trouvaille à trier" : `${n} trouvailles à trier`;
+  const dont = gratuits === 1 ? ", dont une gratuite" : gratuits > 1 ? `, dont ${gratuits} gratuites` : "";
+  const geste = (fleche, texte) => el("li", {}, [el("i", { texte: fleche, "aria-hidden": "true" }), texte]);
+  return el("article", { class: "carte fiche couv", tabindex: "-1", "aria-label": `${salut}, ${qui}. ${quoi}${dont}.` }, [
+    dessin("panier", PANIER, { "stroke-width": 1.2 }),
+    // Un avant-goût : les trois premières photos, en éventail.
+    apercu.length ? el("div", { class: "eventail", "aria-hidden": "true" }, apercu.map((u) => { const v = el("span"); v.style.backgroundImage = `url("${encodeURI(u)}")`; return v; })) : null,
+    el("div", { class: "jour", texte: date }),
+    el("h2", { texte: `${salut}, ${qui}.` }),
+    el("p", { texte: `${quoi}${dont}. ${n <= 4 ? "Une minute" : "Deux minutes"}, pas plus.` }),
+    horsLigne ? el("p", { class: "horsligne", texte: "Hors ligne : tes réponses partiront au retour du réseau." }) : null,
+    el("ul", {}, [geste("→", "Je le veux"), geste("←", "Non"), geste("↑", `J'en parle à ${autre()}`)]),
+  ]);
+}
+
+// ---------- La pile ----------
+let pile = [];       // la poignée en cours, la couverture en tête
+let reste = [];      // ce qui attend après la poignée
+let rang = 0;        // fiche du dessus
+let histo = [];      // gestes de cette visite : { f, dir, etat, minuterie, envoi }
+let depart = 0;      // heure du premier geste, pour dire combien de temps ça a pris
+let horsLigne = false;
+const noeuds = new Map(); // fiche → son élément, gardé d'un dessin à l'autre pour ne pas recharger les photos
+
+const ecran = (nom) => { for (const id of ["attente", "entree", "jeu", "fin", "rien"]) $(id).hidden = id !== nom; };
+const dessus = () => (rang < pile.length ? noeuds.get(pile[rang].id) : null);
+const enTete = () => { $("maj").textContent = horsLigne ? "Hors ligne" : (() => { const n = pile.length - 1, i = Math.min(rang, n); return !$("jeu").hidden && n > 0 && rang > 0 ? `${qui} · ${i} sur ${n}` : qui; })(); };
+
+function dessiner() {
+  if (rang >= pile.length) { finir(); return; }
+  const vues = pile.slice(rang, rang + 3), garde = new Set(vues.map((f) => f.id));
+  for (const [id, n] of noeuds) if (!garde.has(id)) { n.remove(); noeuds.delete(id); }
+  vues.forEach((f, i) => {
+    let n = noeuds.get(f.id);
+    if (!n) { n = f.couverture ? couverture(f.n, f.gratuits, f.apercu) : fiche(f); noeuds.set(f.id, n); $("pile").prepend(n); }
+    n.className = "carte fiche c" + i + (f.couverture ? " couv" : "") + (f.verdict ? " avec-verdict" : "");
+    n.style.cssText = "";
+    n.inert = i > 0;
+  });
+  $("pile").style.setProperty("--p", 0);
+  const couv = !!pile[rang].couverture;
+  $("gestes").classList.toggle("depart", couv);
+  for (const id of ["b-retour", "b-non", "b-parle", "b-oui"]) $(id).hidden = couv;
+  $("b-depart").hidden = !couv;
+  $("b-retour").disabled = !histo.length;
+  viser("");
+  // Le fil : un trait par vraie fiche, coloré selon ce qu'on en a fait.
+  const faits = new Map(histo.map((g) => [g.f.id, g.dir]));
+  $("fil").replaceChildren(...pile.slice(1).map((f, i) => el("i", { class: faits.get(f.id) || (i + 1 === rang ? "ici" : "") })));
+  enTete();
+  const f = pile[rang];
+  $("voix").textContent = couv ? "" : `Fiche ${rang} sur ${pile.length - 1} : ${f.titre}, ${prixTexte(f)}${f.lieu ? ", " + f.lieu : ""}.${f.verdict ? " Verdict : " + VERDICTS[f.verdict](f) : ""}`;
+}
+
+// Ce que le geste dit en ce moment : tampon sur la photo, bouton qui gonfle, petite vibration au passage du seuil.
+let visee = "";
+function viser(dir) {
+  if (dir === visee) return;
+  visee = dir;
+  for (const d of ["non", "parle", "oui"]) $("b-" + d).classList.toggle("vise", d === dir);
+  if (dir) try { navigator.vibrate && navigator.vibrate(8); } catch { /* pas de vibration ici */ }
+}
+const pos = { x: 0, y: 0 };
+function poser(n, x, y, sens = 1) {
+  pos.x = x; pos.y = y;
+  const tourne = Math.max(-16, Math.min(16, x * 0.05 * sens));
+  n.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${tourne.toFixed(2)}deg)`;
+  const haut = -y > Math.abs(x), ph = Math.min(1, Math.abs(x) / SEUIL), pv = Math.min(1, Math.max(0, -y) / SEUIL_HAUT), p = haut ? pv : ph;
+  n.style.setProperty("--t-oui", !haut && x > 0 ? ph : 0);
+  n.style.setProperty("--t-non", !haut && x < 0 ? ph : 0);
+  n.style.setProperty("--t-parle", haut ? pv : 0);
+  $("pile").style.setProperty("--p", p.toFixed(3));
+  return p >= 1 ? (haut ? "parle" : x > 0 ? "oui" : "non") : "";
+}
+
+// Le doigt. Pas de capture avant 8 px de mouvement : un toucher simple reste un toucher (lien « Voir l'annonce »).
+let prise = null, ressortEnCours = 0, avaler = 0;
+$("pile").addEventListener("pointerdown", (ev) => {
+  const n = dessus();
+  if (prise || !n || !n.contains(ev.target) || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+  const r = n.getBoundingClientRect(), enCours = !!ressortEnCours;
+  cancelAnimationFrame(ressortEnCours); ressortEnCours = 0;
+  // Saisie par le bas, la fiche penche de l'autre côté, comme une vraie carte tenue par un coin.
+  prise = { n, id: ev.pointerId, x0: ev.clientX - (enCours ? pos.x : 0), y0: ev.clientY - (enCours ? pos.y : 0), sens: ev.clientY < r.top + r.height * 0.6 ? 1 : -1, bouge: enCours, pts: [], dx: 0, dy: 0 };
+});
+addEventListener("pointermove", (ev) => {
+  if (!prise || ev.pointerId !== prise.id) return;
+  const dx = ev.clientX - prise.x0, dy = ev.clientY - prise.y0;
+  if (!prise.bouge && Math.hypot(dx, dy) < 8) return;
+  prise.bouge = true; prise.dx = dx; prise.dy = dy;
+  prise.pts.push({ t: ev.timeStamp, x: ev.clientX, y: ev.clientY });
+  if (prise.pts.length > 6) prise.pts.shift();
+  prise.n.classList.add("tenue");
+  const dir = poser(prise.n, dx, dy, prise.sens);
+  viser(pile[rang].couverture ? "" : dir);
+}, { passive: true });
+function lacher(ev) {
+  if (!prise || ev.pointerId !== prise.id) return;
+  const p = prise; prise = null;
+  if (!p.bouge) return;
+  avaler = Date.now();
+  // Élan : la vitesse des 100 dernières millisecondes. Un coup de pouce vif compte, même court.
+  const fin = p.pts[p.pts.length - 1], d = p.pts.find((q) => fin.t - q.t <= 100) || fin, dt = Math.max(1, fin.t - d.t);
+  const vx = fin === d ? 0 : (fin.x - d.x) / dt, vy = fin === d ? 0 : (fin.y - d.y) / dt;
+  let dir = ev.type === "pointercancel" ? "" : poser(p.n, p.dx, p.dy, p.sens);
+  if (!dir && ev.type !== "pointercancel") {
+    if (Math.abs(vx) > VIF && Math.abs(vx) > Math.abs(vy) && Math.abs(p.dx) > 24 && Math.sign(vx) === Math.sign(p.dx)) dir = vx > 0 ? "oui" : "non";
+    else if (vy < -VIF && Math.abs(vy) > Math.abs(vx) && p.dy < -24) dir = "parle";
+  }
+  if (dir) trancher(dir, { dx: p.dx, dy: p.dy, vx, vy, sens: p.sens });
+  else ressort(p.n, p.dx, p.dy, vx, vy, p.sens);
+}
+addEventListener("pointerup", lacher);
+addEventListener("pointercancel", lacher);
+// Le clic qui suit un glissement n'ouvre pas l'annonce.
+$("pile").addEventListener("click", (ev) => { if (Date.now() - avaler < 350) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+
+// Pas assez loin : la fiche revient comme au bout d'un ressort, avec l'élan qu'on lui a laissé.
+function ressort(n, x, y, vx, vy, sens) {
+  viser("");
+  const fini = () => { ressortEnCours = 0; pos.x = pos.y = 0; n.classList.remove("tenue"); n.style.cssText = ""; $("pile").style.setProperty("--p", 0); };
+  if (REDUIT) { fini(); return; }
+  const K = 230, C = 21; // raideur et frein : un seul petit dépassement
+  vx *= 1000; vy *= 1000;
+  let avant = performance.now();
+  const pas = (t) => {
+    const dt = Math.min(0.032, Math.max(0.001, (t - avant) / 1000)); avant = t;
+    vx += (-K * x - C * vx) * dt; x += vx * dt;
+    vy += (-K * y - C * vy) * dt; y += vy * dt;
+    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && Math.abs(vx) < 10 && Math.abs(vy) < 10) { fini(); return; }
+    poser(n, x, y, sens);
+    ressortEnCours = requestAnimationFrame(pas);
+  };
+  ressortEnCours = requestAnimationFrame(pas);
+}
+
+// Où part une fiche, et d'où elle revient quand on annule.
+function dehors(dir, e = {}) {
+  const s = dir === "oui" ? 1 : -1, dx = e.dx || 0, dy = e.dy || 0;
+  return dir === "parle" ? { x: dx + (e.vx || 0) * 120, y: -innerHeight, r: dx * 0.03 } : { x: s * (innerWidth * 0.9 + 180), y: dy + (e.vy || 0) * 160 + 40, r: s * 20 * (e.sens || 1) };
+}
+function sortir(n, dir, e = {}) {
+  const but = dehors(dir, e), loin = Math.hypot(but.x - (e.dx || 0), but.y - (e.dy || 0));
+  const ms = REDUIT ? 0 : Math.round(Math.max(180, Math.min(360, loin / Math.max(1.5, Math.hypot(e.vx || 0, e.vy || 0)))));
+  n.dataset.sort = dir; n.inert = true; n.classList.remove("tenue");
+  n.style.setProperty("--t-" + dir, 1);
+  n.style.transition = `transform ${ms}ms cubic-bezier(.3, .4, .5, 1), opacity ${ms}ms ease-in`;
+  n.style.transform = `translate3d(${but.x}px, ${but.y}px, 0) rotate(${but.r}deg)`;
+  if (REDUIT) n.style.opacity = 0;
+  setTimeout(() => n.remove(), ms + 60);
+}
+
+// Un geste est fait : la fiche s'en va, la suivante monte, la réponse attend 5 s avant de partir.
+function trancher(dir, elan) {
+  const f = pile[rang], n = noeuds.get(f.id);
+  if (!f || !n) return;
+  cancelAnimationFrame(ressortEnCours); ressortEnCours = 0;
+  noeuds.delete(f.id);
+  if (f.couverture) { sortir(n, dir || "oui", elan); depart = Date.now(); }
+  else {
+    sortir(n, dir, elan);
+    valider(); // le geste d'avant part pour de bon
+    const g = { f, dir, etat: "attente" };
+    g.minuterie = setTimeout(() => envoyer(g), DELAI);
+    histo.push(g);
+    jour.faits = jour.faits.filter((x) => x.id !== f.id).concat({ id: f.id, dir, titre: f.titre, prix: f.prix, gratuit: f.gratuit, img: f.img, url: f.url, source: f.source, message: messageVendeur(f), valeur: f.valeur });
+    garderJour();
+    if (dir === "parle") dire(`${autre()} reçoit ça dans 5 secondes.`, "Annuler", retour);
+    else cacherAvis();
+  }
+  rang++;
+  dessiner();
+}
+
+function envoyer(g) {
+  if (g.etat !== "attente") return g.envoi;
+  clearTimeout(g.minuterie); g.etat = "envoi";
+  const a = { id: g.f.id, cle: g.f.cle, n: g.f.n, dir: g.dir };
+  g.envoi = pousser(a).then((pris) => {
+    g.etat = pris ? "envoye" : "refuse";
+    if (!pris) dire(g.dir === "parle" ? `${autre()} n'a pas pu être prévenu·e. Réessaie depuis Notre liste.` : "Cette réponse n'a pas été prise. Rouvre la page.");
+  }, () => { g.etat = "file"; file.push(a); garderFile(); horsLigne = true; enTete(); }); // pas de réseau : gardée, envoyée au retour
+  return g.envoi;
+}
+const valider = () => { for (const g of histo) if (g.etat === "attente") envoyer(g); };
+
+// Retour en arrière : la dernière fiche revient par où elle est partie. Si la réponse était déjà au serveur, elle est retirée.
+async function retour() {
+  const g = histo.pop();
+  if (!g || prise) { if (g) histo.push(g); return; }
+  clearTimeout(g.minuterie); cacherAvis();
+  if (g.etat === "envoi") await g.envoi;
+  if (g.etat === "file") { file = file.filter((a) => a.id !== g.f.id); garderFile(); }
+  else if (g.etat === "envoye") {
+    const a = { id: g.f.id, cle: g.f.cle, n: g.f.n, dir: "" };
+    pousser(a).catch(() => { file.push(a); garderFile(); });
+    if (g.dir === "parle") dire(`${autre()} a déjà reçu la notification. Le reste est annulé.`);
+  }
+  g.etat = "annule";
+  jour.faits = jour.faits.filter((x) => x.id !== g.f.id); garderJour();
+  rang = pile.findIndex((f) => f.id === g.f.id);
+  for (const n of noeuds.values()) n.remove();
+  noeuds.clear();
+  ecran("jeu");
+  dessiner();
+  const n = dessus();
+  if (n && !REDUIT) { // elle rentre du côté où elle était sortie
+    const d = dehors(g.dir);
+    n.classList.add("tenue"); n.style.transform = `translate3d(${d.x}px, ${d.y}px, 0) rotate(${d.r}deg)`;
+    n.getBoundingClientRect();
+    n.classList.remove("tenue"); n.style.transform = "";
+  }
+  if (n) n.focus({ preventScroll: true });
+}
+
+// Boutons et clavier : exactement les mêmes gestes.
+const parBouton = (dir) => () => { if (dessus() && !prise) trancher(dir); };
+$("b-oui").addEventListener("click", parBouton("oui"));
+$("b-non").addEventListener("click", parBouton("non"));
+$("b-parle").addEventListener("click", parBouton("parle"));
+$("b-depart").addEventListener("click", parBouton("oui"));
+$("b-retour").addEventListener("click", retour);
+addEventListener("keydown", (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+  const enJeu = !$("jeu").hidden && dessus() && !prise, couv = enJeu && pile[rang].couverture;
+  const touche = { ArrowRight: "oui", ArrowLeft: "non", ArrowUp: "parle" }[ev.key];
+  if (enJeu && touche) { ev.preventDefault(); trancher(couv ? "oui" : touche); }
+  else if (couv && (ev.key === "Enter" || ev.key === " ") && !ev.target.closest("button, a")) { ev.preventDefault(); trancher("oui"); }
+  else if (enJeu && ev.key === "Enter" && !ev.target.closest("button, a")) { const l = dessus().querySelector(".voir"); if (l) l.click(); }
+  else if ((ev.key === "z" || ev.key === "Z" || ev.key === "Backspace") && histo.length && $("entree").hidden) { ev.preventDefault(); retour(); }
+});
+
+// Petit message au-dessus du menu, avec une action au besoin.
+let minuterieAvis = 0;
+function dire(texte, action, clic) {
+  $("avis").replaceChildren(texte, action ? el("button", { class: "calme", type: "button", texte: action, clic }) : "");
+  $("avis").hidden = false;
+  clearTimeout(minuterieAvis); minuterieAvis = setTimeout(cacherAvis, action ? DELAI : 4000);
+}
+function cacherAvis() { clearTimeout(minuterieAvis); $("avis").hidden = true; }
+
+// ---------- La fin ----------
+function duree(ms) { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`; }
+function finir() {
+  if (depart) { jour.ms += Date.now() - depart; depart = 0; garderJour(); }
+  for (const n of noeuds.values()) n.remove();
+  noeuds.clear();
+  const gardes = jour.faits.filter((x) => x.dir !== "non"), parles = gardes.filter((x) => x.dir === "parle").length, laisses = jour.faits.length - gardes.length;
+  const titre = gardes.length ? "Panier fait." : "Panier vide, tête légère.";
+  const sous = gardes.length === 0 ? "Rien ne valait le détour aujourd'hui. Ça arrive."
+    : gardes.length === 1 ? "Une trouvaille à aller chercher." : `${gardes.length} trouvailles à aller chercher.`;
+  const chiffres = [`${jour.faits.length} ${jour.faits.length > 1 ? "fiches" : "fiche"}${jour.ms ? " en " + duree(jour.ms) : ""}`,
+    gardes.length ? `${gardes.length} au panier` : "", parles ? `${parles} pour ${autre()}` : "", laisses ? `${laisses} ${laisses > 1 ? "laissées" : "laissée"}` : ""].filter(Boolean).join(" · ");
+  // Compteur de valeur : seulement si le serveur donne une valeur estimée.
+  const valeur = gardes.reduce((s, x) => s + (x.valeur || 0), 0), paye = gardes.reduce((s, x) => s + (x.gratuit ? 0 : x.prix || 0), 0);
+  const ligne = (x) => {
+    const copier = async (ev) => {
+      const b = ev.currentTarget;
+      try { await navigator.clipboard.writeText(x.message); b.textContent = "Message copié ✓"; }
+      catch { b.replaceWith(el("span", { class: "note", style: "user-select: all; -webkit-user-select: all", texte: x.message })); } // montré, à copier à la main
+    };
+    const v = el("div", { class: "vignette" });
+    if (https(x.img)) v.style.backgroundImage = `url("${encodeURI(x.img)}")`;
+    return el("article", { class: "carte prise" }, [v,
+      el("div", {}, [el("div", { class: "nom", texte: x.titre }), el("div", { class: "meta", texte: [prixTexte(x), x.dir === "parle" ? `${autre()} est au courant` : ""].filter(Boolean).join(" · ") })]),
+      el("div", { class: "liens" }, [el("button", { class: "bouton oui", type: "button", texte: "Copier le message", clic: copier }),
+        https(x.url) ? el("a", { class: "calme", href: x.url, target: "_blank", rel: "noopener", texte: "L'annonce ↗" }) : null]),
+    ]);
+  };
+  $("fin").replaceChildren(
+    el("div", { class: "bilan" }, [dessin("", [...PANIER, ...(gardes.length ? [["M8.5 14.5l2.5 2.5 4.5-5", "coche"]] : [])]),
+      el("h2", { texte: titre }), el("p", { texte: sous }), el("p", { class: "chiffres-fin", texte: chiffres }),
+      valeur > 0 ? el("p", { texte: `À peu près ${Math.round(valeur)} $ de valeur pour ${paye ? Math.round(paye) + " $" : "rien du tout"}.` }) : null]),
+    gardes.length ? el("h3", { texte: "Dans le panier" }) : null,
+    el("div", { class: "grille" }, gardes.map(ligne)),
+    el("div", { class: "suite" }, [
+      reste.length ? el("button", { class: "bouton", type: "button", texte: reste.length === 1 ? "Encore une fiche" : `Encore ${Math.min(POIGNEE, reste.length)} fiches`, clic: encore }) : null,
+      gardes.length ? el("a", { class: "bouton", href: "liste.html", texte: "Voir notre liste" }) : null,
+      histo.length ? el("button", { class: "calme", type: "button", texte: "Revenir à la dernière fiche", clic: retour }) : null,
+      el("p", { class: "aide", style: "text-align: center; margin-top: 6px", texte: horsLigne ? "Hors ligne : tes réponses partiront au retour du réseau." : "C'est tout. Les prochaines sonnent sur ton cell, et la cueillette revient demain." }),
+    ]));
+  ecran("fin"); enTete();
+  $("voix").textContent = `${titre} ${sous} ${chiffres}.`;
+}
+function encore() {
+  pile = pile.concat(reste.splice(0, POIGNEE));
+  depart = Date.now();
+  ecran("jeu"); dessiner();
+}
+function rien() {
+  $("rien").replaceChildren(el("div", { class: "bilan" }, [dessin("", PANIER), el("h2", { texte: "Rien de mûr pour l'instant." }),
+    el("p", { texte: "Le bot repasse aux 5 minutes. Si une belle occasion sort, ton cell te le dit." })]),
+    el("div", { class: "suite" }, [el("a", { class: "bouton", href: "liste.html", texte: "Voir notre liste" }), el("a", { class: "calme", href: "./", texte: "Flâner dans Trouvailles" })]));
+  ecran("rien"); enTete();
+}
+
+// ---------- Chargement ----------
+function demander() {
+  if ($("entree").hidden) Acces.formulaire($("entree"), charger); // dessiné une fois : un rafraîchissement n'efface pas ce qui est tapé
+  ecran("entree");
+}
+function monter(fiches) {
+  for (const n of noeuds.values()) n.remove();
+  noeuds.clear();
+  if (!fiches.length) { if (jour.faits.length) finir(); else rien(); return; }
+  reste = fiches.slice(POIGNEE);
+  const poignee = fiches.slice(0, POIGNEE);
+  pile = [{ id: "couverture", couverture: true, n: poignee.length, gratuits: poignee.filter((f) => f.gratuit).length, apercu: poignee.map((f) => f.img).filter(Boolean).slice(0, 3) }, ...poignee];
+  rang = 0; histo = [];
+  $("b-parle").textContent = `J'en parle à ${autre()}`;
+  ecran("jeu"); dessiner();
+}
+let chargement = false;
+async function charger() {
+  if (chargement) return;
+  chargement = true;
+  qui = Acces.qui;
+  if (jour.qui !== qui || jour.jour !== aujourdhui()) jour = { jour: aujourdhui(), qui, ms: 0, faits: [] };
+  try {
+    if (!Acces.code) { demander(); return; }
+    let alertes, etat = null, votes = [];
+    try {
+      alertes = await rpc("trouvailles_liste", { p_code: Acces.code });
+      if (alertes === null) { Acces.sortir(); demander(); return; } // accès retiré ou trop vieux
+      // Le fil « Trouvailles » : en plus, jamais indispensable. S'il manque, la pile se fait avec les alertes.
+      [etat, votes] = await Promise.all([
+        fetch(`${SB}/rest/v1/trouvailles_etat?id=eq.1&select=data`, { headers: { apikey: CLE, Authorization: "Bearer " + CLE }, cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).then((l) => (l && l[0] && l[0].data) || null).catch(() => null),
+        rpc("trouvailles_votes", { p_code: Acces.code }).then((v) => (Array.isArray(v) ? v : [])).catch(() => []),
+      ]);
+      horsLigne = false;
+      garderJson("trouvailles_pile_copie", { le: Date.now(), qui, alertes, etat: etat && { batch: etat.batch, items: etat.items }, votes });
+      vider();
+    } catch {
+      // Hors ligne : la dernière copie, si elle a moins de deux jours. Les réponses attendront le réseau.
+      const c = lireJson("trouvailles_pile_copie", null);
+      horsLigne = true;
+      if (!c || c.qui !== qui || Date.now() - c.le > 48 * 3600 * 1000) {
+        $("attente").className = "vide";
+        $("attente").replaceChildren(el("b", { texte: "Pas de connexion" }), "La cueillette t'attend au retour du réseau.", el("br"), el("button", { class: "bouton", type: "button", texte: "Réessayer", clic: () => { $("attente").className = "vide attente"; $("attente").textContent = "Chargement…"; charger(); } }));
+        ecran("attente"); enTete(); return;
+      }
+      ({ alertes, etat, votes } = c);
+    }
+    monter(composer(Array.isArray(alertes) ? alertes : [], etat, Array.isArray(votes) ? votes : []));
+  } finally { chargement = false; }
+}
+
+Acces.parLien().then(charger);
+// On ne refait jamais la pile sous le pouce : seulement avant le premier geste, à la fin, ou quand il n'y a rien.
+let cacheLe = Date.now();
+const auRepos = () => !$("rien").hidden || (!$("attente").hidden && horsLigne) || (!$("jeu").hidden && rang === 0 && !histo.length);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { cacheLe = Date.now(); valider(); } // la page se ferme : les réponses partent tout de suite
+  else if (!$("fin").hidden) { if (jour.jour !== aujourdhui() || Date.now() - cacheLe > 10 * 60 * 1000) { valider(); charger(); } else vider(); } // la fin reste la fin, sauf le lendemain ou après une vraie absence
+  else if (auRepos()) charger(); else vider();
+});
+addEventListener("pagehide", valider);
+addEventListener("online", () => { if (auRepos()) charger(); });
+setInterval(() => { if (!document.hidden && (!$("rien").hidden || (!$("fin").hidden && jour.jour !== aujourdhui()) || (!$("attente").hidden && horsLigne))) charger(); }, 5 * 60 * 1000);
+
+// Service worker : rend la page installable et lisible hors ligne.
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (_) { /* pas de service worker ici */ }
+</script>
+</body>
+</html>

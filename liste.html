@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun.css?v=14">
+<link rel="stylesheet" href="commun.css?v=15">
 <style>
   /* Only what belongs to this page; the shared look is in commun.css. */
   @media (min-width: 860px) { .page { max-width: 960px; } .grille.deux { grid-template-columns: 1fr 1fr; align-items: start; } #veille, #entree { max-width: 640px; } }
@@ -70,7 +70,9 @@
 </head>
 <body>
 <nav class="menu" aria-label="Pages">
+  <a href="pile.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h17l-1.6 9h-13.8l-1.6-9Z"/><path d="M8 10l4-6 4 6"/></svg>Cueillette</a>
   <a href="liste.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>Notre liste</a>
+  <a href="carte.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5 9 4.5l6 2 5.5-2v13L15 19.500l-6-2-5.5 2Z"/><path d="m10.5 10 3.5 3.500m0-3.5-3.5 3.5"/></svg>Carte</a>
   <a href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>Trouvailles</a>
   <a href="reglages.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Réglages</a>
 </nav>
@@ -114,7 +116,7 @@
   </div>
 </main>
 </div>
-<script src="acces.js?v=14"></script>
+<script src="acces.js?v=15"></script>
 <script>
 // Trouvailles, "Notre liste": what the fast lane alerted in the last 48 hours and what either of us wanted in the last 7 days.
 // Data comes from Supabase RPCs protected by this device's access (see acces.js).

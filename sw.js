@@ -1,10 +1,10 @@
 // Service worker de Trouvailles : rend les pages installables et lisibles hors ligne.
 // Réseau d'abord pour les fichiers du site ; les données (Supabase) et les autres domaines ne sont jamais mis en cache.
-// Les pages demandent leurs fichiers communs avec un numéro (« commun.css?v=14 ») : une page neuve ne reçoit donc
+// Les pages demandent leurs fichiers communs avec un numéro (« commun.css?v=15 ») : une page neuve ne reçoit donc
 // jamais une vieille feuille de style ou un vieux script, et l'inverse non plus. Changer ce numéro ici ET dans les
-// trois pages à chaque changement de commun.css ou d'acces.js.
-const CACHE = "trouvailles-v14";
-const BASE = ["./", "index.html", "liste.html", "reglages.html", "acces.js?v=14", "commun.css?v=14", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/notif-192.png"];
+// cinq pages à chaque changement de commun.css ou d'acces.js.
+const CACHE = "trouvailles-v15";
+const BASE = ["./", "index.html", "pile.html", "carte.html", "liste.html", "reglages.html", "acces.js?v=15", "commun.css?v=15", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/notif-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).catch(() => {}));
