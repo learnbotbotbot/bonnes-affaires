@@ -289,7 +289,6 @@ const SB_HEADERS = {"apikey":SB_KEY,"Authorization":"Bearer " + SB_KEY,"Content-
 // Sections connues ; tout le reste est rangé dans « Autres recherches »
 const SECTIONS = [
   {id:"decouverte", label:"Gratuit et occasion", short:"Gratuit et occasion", ico:"🎁"},
-  {id:"sofa",       label:"Lits convertibles", short:"Lits",        ico:"🛋️"},
   {id:"jardin",     label:"Jardin",            short:"Jardin",      ico:"🌱"},
   {id:"autre",      label:"Autres recherches", short:"Autres",      ico:"🔎"}
 ];
@@ -640,8 +639,6 @@ function renderSearch(){
   const removed = rules.filter(r => /^recherche retir/i.test(r)).map(r => norm(strip(r).split("|")[0].trim()));
   const gone = key => removed.includes(norm(key));
   const rows = [];
-  if (!["lit convertible","lits convertibles","lit","sofa-lit","futon"].some(gone)) rows.push({label:"Lit convertible", sub:"Sofa-lit, futon, clic-clac, pull-out, daybed… gratuit ou jusqu'à 150 $", key:"lit convertible"});
-  if (!["jardin","jardinage","jardin et jardinage"].some(gone)) rows.push({label:"Jardin et jardinage", sub:"Pots, terre, plantes, outils, serre… gratuit ou jusqu'à 50 $", key:"jardin"});
   rulesOf(/^recherche\s*:/i).forEach(r => {
     const body = strip(r), [what, bud] = body.split("|").map(x => x.trim());
     const date = (r.match(/\((\d{1,2}\s+[a-zéû.]+)\)\s*$/i) || [])[1];
