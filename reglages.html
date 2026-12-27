@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun.css?v=16">
+<link rel="stylesheet" href="commun.css?v=17">
 <style>
   /* Only what belongs to this page; the shared look is in commun.css. */
   .reglages { padding: 2px 14px; }
@@ -26,6 +26,8 @@
   .ligne select { flex: none; max-width: 46%; }
   .edition { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--bord); }
   .edition:first-child { border-top: 0; }
+  .envie { margin-bottom: 12px; }
+  .compris { display: block; color: var(--gris); margin-top: 2px; }
   .edition textarea, .edition .texte { width: 100%; }
   .rangee { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   details { margin-top: 28px; }
@@ -49,7 +51,7 @@
 </main>
 </div>
 <div id="avis" class="avis" role="status" hidden></div>
-<script src="acces.js?v=16"></script>
+<script src="acces.js?v=17"></script>
 <script>
 // Trouvailles, settings: everything here is saved at once and used by the next run (5 minutes at most).
 const $ = (id) => document.getElementById(id);
@@ -139,6 +141,74 @@ function edition(genre, r) {
   setTimeout(() => texte.focus({ preventScroll: true }), 0);
   return f;
 }
+// ---------- A wish in one sentence ----------
+// The sentence is read by the AI, shown back in plain words, and saved only after a yes.
+async function cerveau(corps) {
+  const r = await fetch(SB + "/functions/v1/trouvailles-cerveau", {
+    method: "POST", headers: { apikey: CLE, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: Acces.code, qui: Acces.qui, ...corps }), signal: AbortSignal.timeout(50000),
+  });
+  return r.json();
+}
+// One node kept for the whole visit: drawing the page again never loses the text being typed.
+const envie = el("div", { class: "carte reglages envie" });
+let phraseEnvie = "", envieOuverte = false;
+const erreurEnvie = (r) => avis(r?.error === "code" ? "Accès refusé." : /\s/.test(r?.error || "") ? r.error : "Ça n'a pas marché. Réessaie dans une minute.");
+async function lireEnvie(bouton, corps) {
+  const dit = bouton.textContent; bouton.disabled = true; bouton.textContent = "Je lis…";
+  try {
+    const r = await cerveau(corps);
+    if (r.ok && r.quete) { r.quete.question ? questionEnvie(r.quete.question) : confirmerEnvie(r.quete, r.avis || []); return; }
+    erreurEnvie(r);
+  } catch { avis("Pas de réponse : ton texte est gardé."); }
+  bouton.disabled = false; bouton.textContent = dit;
+}
+function ecrireEnvie() {
+  const t = el("textarea", { class: "texte", rows: "2", maxlength: "300", placeholder: "Ex. : un grand thermos pour les glaçons, 50 $ au plus" }); t.value = phraseEnvie;
+  t.addEventListener("input", () => { phraseEnvie = t.value; envieOuverte = t.value.trim() !== ""; });
+  const f = el("form", { class: "edition" }, [
+    el("label", {}, [document.createTextNode("Dis ce que tu veux, comme à un ami"), t]),
+    el("div", { class: "rangee" }, [el("button", { class: "bouton oui", type: "submit", texte: "Continuer" })]),
+  ]);
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (phraseEnvie.trim().length < 3) { avis("Écris ce que tu cherches en une phrase."); return; }
+    lireEnvie(f.querySelector("[type=submit]"), { phrase: phraseEnvie });
+  });
+  envie.replaceChildren(f);
+}
+function questionEnvie(question) {
+  const t = el("input", { class: "texte", type: "text", maxlength: "200" });
+  const f = el("form", { class: "edition" }, [
+    el("label", {}, [document.createTextNode(question), t]),
+    el("div", { class: "rangee" }, [
+      el("button", { class: "bouton oui", type: "submit", texte: "Continuer" }),
+      el("button", { class: "bouton", type: "button", texte: "Peu importe", clic: (ev) => lireEnvie(ev.target, { phrase: phraseEnvie, reponse: "peu importe" }) }),
+    ]),
+  ]);
+  f.addEventListener("submit", (ev) => { ev.preventDefault(); lireEnvie(f.querySelector("[type=submit]"), { phrase: phraseEnvie, reponse: t.value.trim() || "peu importe" }); });
+  envie.replaceChildren(f); t.focus({ preventScroll: true });
+}
+function confirmerEnvie(q, notes) {
+  const fin = q.echeance ? "jusqu'au " + new Date(q.echeance + "T12:00:00").toLocaleDateString("fr-CA", { day: "numeric", month: "long" }) : "";
+  const oui = el("button", { class: "bouton oui", type: "button", texte: "Oui, on cherche ça", clic: async () => {
+    oui.disabled = true;
+    try {
+      const r = await cerveau({ quete: q });
+      if (r.ok) { phraseEnvie = ""; envieOuverte = false; ecrireEnvie(); avis("C'est parti, on cherche"); await charger(); return; }
+      erreurEnvie(r);
+    } catch { avis("Pas de réponse : réessaie."); }
+    oui.disabled = false;
+  } });
+  envie.replaceChildren(el("div", { class: "edition", role: "group", "aria-label": "Ce que j'ai compris" }, [
+    el("div", {}, [el("b", { texte: q.objet }), el("small", { class: "compris", texte: [q.budget ? `${q.budget} $ au plus` : "sans budget précis", fin, ...(q.criteres || [])].filter(Boolean).join(", ") }),
+      ...notes.map((n) => el("small", { class: "attention", texte: n }))]),
+    el("div", { class: "rangee" }, [oui, el("button", { class: "bouton", type: "button", texte: "Corriger", clic: ecrireEnvie })]),
+  ]));
+  oui.focus({ preventScroll: true });
+}
+ecrireEnvie();
+
 function regles(genres, nouveau) {
   const liste = d.regles.filter((r) => genres.includes(r.genre));
   // A budget above "Prix maximum lu" promises listings that are never read: say so on the line.
@@ -172,7 +242,7 @@ function dessiner() {
       ligne("Pépites hors recherches", "Une par jour au plus, seulement si c'est exceptionnel.", bascule("Pépites hors recherches", r.pepites, (v) => regler("pepites", v))),
       ligne("Le silence veut dire non", "Sans réponse après 48 heures, ce genre d'objet est moins proposé.", bascule("Le silence veut dire non", r.silence, (v) => regler("silence", v))),
     ]),
-    el("h2", { texte: "Ce qu'on cherche" }), el("p", { class: "aide", texte: "L'interrupteur met en pause sans rien effacer." }), regles(["recherche"], "recherche"),
+    el("h2", { texte: "Ce qu'on cherche" }), el("p", { class: "aide", texte: "Écris une envie en une phrase, ou règle celles qui sont déjà là. L'interrupteur met en pause sans rien effacer." }), envie, regles(["recherche"], "recherche"),
     el("h2", { texte: "Ce qu'on refuse" }), el("p", { class: "aide", texte: "Un refus trop large peut annuler une recherche." }), regles(["refus"], "refus"),
     el("h2", { texte: "Autres consignes" }), el("p", { class: "aide", texte: "Lues à chaque tri, en plus des recherches et des refus." }), regles(["ton", "consigne"], "consigne"),
     el("h2", { texte: "Où on regarde" }), el("p", { class: "aide", texte: "Une source éteinte n'est plus lue du tout." }),
@@ -198,7 +268,7 @@ function dessiner() {
 
 Acces.parLien().then(charger);
 // No refresh while a rule is being typed.
-document.addEventListener("visibilitychange", () => { if (!document.hidden && edite === null) charger(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && edite === null && !envieOuverte) charger(); });
 addEventListener("hashchange", () => Acces.parLien().then(charger));
 try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (_) { /* no service worker here */ }
 </script>
