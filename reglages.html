@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Trouvailles · Réglages</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root { --vert: #1f8a4c; --encre: #1d2a24; --gris: #6b7770; --fond: #f4f1ea; --carte: #fff; --bord: #e3ded2; --non: #a33b2b; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--encre); background: var(--fond); }
+  header { padding: 18px 16px 0; max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  main { max-width: 640px; margin: 0 auto; padding: 0 12px 64px; }
+  h2 { font-size: 17px; margin: 28px 4px 4px; }
+  .aide { color: var(--gris); font-size: 14px; margin: 0 4px 10px; }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 2px 14px; }
+  .ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--bord); }
+  .ligne:first-child { border-top: 0; }
+  .ligne > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .ligne small { display: block; color: var(--gris); font-size: 13px; }
+  .pause > div:first-child { color: var(--gris); text-decoration: line-through; }
+  button, select, input, textarea { font: inherit; }
+  button { font-size: 14px; border: 1px solid var(--bord); background: #fff; color: var(--encre); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  button.oui { background: var(--vert); border-color: var(--vert); color: #fff; font-weight: 600; }
+  button.danger { color: var(--non); }
+  button:disabled { opacity: .5; }
+  :focus-visible { outline: 3px solid var(--encre); outline-offset: 2px; }
+  select, input, textarea { padding: 9px 10px; border: 1px solid var(--bord); border-radius: 10px; background: #fff; color: var(--encre); max-width: 100%; }
+  .bascule { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; padding: 0; border-radius: 999px; background: #c9c4b7; position: relative; border: 0; cursor: pointer; transition: background .15s; }
+  .bascule::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .bascule:checked { background: var(--vert); }
+  .bascule:checked::after { left: 23px; }
+  .edition { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--bord); }
+  .edition:first-child { border-top: 0; }
+  .edition textarea, .edition .texte { width: 100%; }
+  .edition label { display: grid; gap: 4px; font-size: 14px; color: var(--gris); }
+  .rangee { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  details { margin-top: 28px; } summary { cursor: pointer; padding: 6px 4px; font-weight: 600; }
+  #avis { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 24px); background: var(--encre); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 15px; z-index: 5; }
+  .etat { font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body>
+<nav class="menu" aria-label="Pages">
+  <a href="liste.html">Notre liste</a>
+  <a href="./">Trouvailles</a>
+  <a href="reglages.html" aria-current="page">Réglages</a>
+</nav>
+<header><h1>Réglages</h1></header>
+<main>
+  <div id="entree" hidden></div>
+  <div id="page" hidden></div>
+</main>
+<div id="avis" role="status" hidden></div>
+<script src="acces.js"></script>
+<script>
+// Trouvailles, settings: everything here is saved at once and used by the next run (5 minutes at most).
+const $ = (id) => document.getElementById(id);
+let d = null; // last state read
+let edite = null; // rule being edited: its id, or "recherche" / "refus" / "consigne" for a new one
+
+function avis(t) { $("avis").textContent = t; $("avis").hidden = false; clearTimeout(avis.t); avis.t = setTimeout(() => { $("avis").hidden = true; }, 3000); }
+
+async function charger() {
+  if (!Acces.code) return demander();
+  try {
+    const r = await rpc("trouvailles_reglages", { p_code: Acces.code });
+    if (r === null) { Acces.sortir(); return demander(); }
+    d = r; $("entree").hidden = true; $("page").hidden = false; dessiner();
+  } catch { avis("Pas de connexion. Réessaie dans un instant."); if (!d) { $("page").hidden = false; $("page").replaceChildren(el("button", { texte: "Réessayer", clic: charger })); } }
+}
+function demander() {
+  if ($("entree").hidden) Acces.formulaire($("entree"), charger);
+  $("entree").hidden = false; $("page").hidden = true;
+}
+
+// Saves, says so, and reads the state again: what is shown is always what the database holds.
+async function enregistrer(nom, corps, dit = "Enregistré") {
+  try {
+    const r = await rpc(nom, { p_code: Acces.code, ...corps });
+    if (r === "ok" || r === true) { avis(dit); await charger(); return true; }
+    avis(r === "code" || r === false ? "Accès refusé." : r === "introuvable" ? "Déjà supprimé." : r === "invalide" ? "Valeur refusée." : r);
+  } catch { avis("Pas de connexion : rien n'a changé."); }
+  dessiner();
+  return false;
+}
+const regler = (champ, valeur) => enregistrer("trouvailles_regler", { p_champ: champ, p_valeur: valeur });
+
+const ligne = (titre, aide, controle, classe = "") => el("div", { class: "ligne" + classe }, [
+  el("div", {}, [document.createTextNode(titre), aide ? el("small", { texte: aide }) : null]), controle]);
+function bascule(nom, etat, agir) {
+  const b = el("input", { type: "checkbox", role: "switch", class: "bascule", "aria-label": nom, checked: etat ? "" : null });
+  b.addEventListener("change", () => { b.disabled = true; agir(b.checked); });
+  return b;
+}
+function choix(nom, valeur, options, agir) {
+  const liste = options.some(([v]) => v === valeur) ? options : [[valeur, String(valeur)], ...options]; // a value set elsewhere stays visible
+  const s = el("select", { "aria-label": nom }, liste.map(([v, t]) => el("option", { value: v, selected: v === valeur ? "" : null, texte: t })));
+  s.addEventListener("change", () => { s.disabled = true; agir(Number(s.value)); });
+  return s;
+}
+const suite = (a, b, pas, f) => { const r = []; for (let i = a; i <= b + 1e-9; i += pas) { const v = Math.round(i * 100) / 100; r.push([v, f(v)]); } return r; };
+const argent = (n) => Number(n).toFixed(2).replace(".", ",") + "\u00a0$ US";
+const membre = (liste, x, oui) => (oui ? [...new Set([...liste, x])] : liste.filter((y) => y !== x));
+
+const EXEMPLES = { recherche: "Ex. : sécateur (pruner, secateurs)", refus: "Ex. : plantes d'intérieur", consigne: "Ex. : vélos de qualité à petit prix, même sans recherche" };
+function edition(genre, r) {
+  const texte = el("textarea", { class: "texte", rows: "2", maxlength: "280", placeholder: EXEMPLES[genre] || "" });
+  texte.value = r ? r.texte : "";
+  const budget = el("input", { type: "number", inputmode: "numeric", min: "1", max: "5000", placeholder: "Aucun" });
+  budget.value = r && r.budget ? r.budget : "";
+  const f = el("form", { class: "edition" }, [
+    el("label", {}, [document.createTextNode(genre === "recherche" ? "Quoi (les mots anglais entre parenthèses aident)" : "Texte"), texte]),
+    genre === "recherche" ? el("label", {}, [document.createTextNode("Budget maximum, en dollars"), budget]) : null,
+    el("div", { class: "rangee" }, [
+      el("button", { class: "oui", type: "submit", texte: r ? "Enregistrer" : "Ajouter" }),
+      el("button", { type: "button", texte: "Annuler", clic: () => { edite = null; dessiner(); } }),
+      r && r.genre !== "ton" ? el("button", { class: "danger", type: "button", texte: "Supprimer", clic: (ev) => {
+        const b = ev.target;
+        if (b.dataset.sur) { edite = null; enregistrer("trouvailles_regle", { p_action: "supprimer", p_id: r.id }, "Supprimé"); }
+        else { b.dataset.sur = "1"; b.textContent = "Supprimer pour de bon ?"; }
+      } }) : null,
+    ]),
+  ]);
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const b = f.querySelector("[type=submit]"); b.disabled = true;
+    const corps = { p_action: r ? "changer" : "ajouter", p_id: r ? r.id : null, p_genre: genre, p_texte: texte.value, p_budget: genre === "recherche" && budget.value ? Math.round(Number(budget.value)) : null };
+    try {
+      const rep = await rpc("trouvailles_regle", { p_code: Acces.code, ...corps });
+      if (rep === "ok") { edite = null; avis("Enregistré"); await charger(); return; }
+      avis(rep === "code" ? "Accès refusé." : rep); // the text typed stays
+    } catch { avis("Pas de connexion : ton texte est gardé."); }
+    b.disabled = false;
+  });
+  setTimeout(() => texte.focus({ preventScroll: true }), 0);
+  return f;
+}
+function regles(genres, nouveau) {
+  const liste = d.regles.filter((r) => genres.includes(r.genre));
+  return el("div", { class: "carte" }, [
+    ...liste.map((r) => edite === r.id ? edition(r.genre, r) : ligne(r.texte, r.genre === "recherche" ? (r.budget ? `${r.budget} $ au plus` : "gratuit ou pas cher") : r.genre === "ton" ? "Exigence générale" : "",
+      el("div", { class: "rangee", style: "flex-wrap: nowrap" }, [
+        el("button", { type: "button", "aria-label": `Modifier : ${r.texte}`, texte: "Modifier", clic: () => { edite = r.id; dessiner(); } }),
+        r.genre === "ton" ? null : bascule(r.texte, r.actif, (v) => enregistrer("trouvailles_regle", { p_action: v ? "reprendre" : "pause", p_id: r.id }, v ? "Repris" : "En pause")),
+      ]), r.actif ? "" : " pause")),
+    nouveau ? (edite === nouveau ? edition(nouveau) : el("div", { class: "ligne" }, [el("button", { type: "button", "data-ajout": nouveau, texte: "+ Ajouter", clic: () => { edite = nouveau; dessiner(); } })])) : null,
+  ]);
+}
+
+function dessiner() {
+  if (!d) return;
+  const r = d.reglages, y = scrollY, notes = document.querySelector("#page details")?.open;
+  const heure = (h) => (h === 24 ? "minuit" : `${h} h`);
+  const quand = (iso) => iso ? new Date(iso).toLocaleDateString("fr-CA", { day: "numeric", month: "long" }) : "jamais";
+  $("page").replaceChildren(
+    el("h2", { texte: "Alertes" }),
+    el("p", { class: "aide", texte: `${d.bilan.alertes_7j} alertes en 7 jours. Chaque changement compte dès le prochain passage, en 5 minutes au plus.` }),
+    el("div", { class: "carte" }, [
+      ligne("Alertes en marche", "Éteint : plus rien n'est lu ni envoyé.", bascule("Alertes en marche", r.actif, (v) => regler("actif", v))),
+      ...["Adil", "Zoé"].map((n) => ligne(`Sur le cell ${n === "Adil" ? "d'Adil" : "de Zoé"}`, "", bascule(`Alertes pour ${n}`, r.destinataires.includes(n), (v) => regler("destinataires", membre(r.destinataires, n, v))))),
+      ligne("Première alerte", "", choix("Première alerte", r.heure_debut, suite(5, 12, 1, heure), (v) => regler("heure_debut", v))),
+      ligne("Dernière alerte", "", choix("Dernière alerte", r.heure_fin, suite(17, 24, 1, heure), (v) => regler("heure_fin", v))),
+      ligne("Nombre visé par jour", "Une annonce qui répond à une recherche peut passer au-dessus, jusqu'à 15.", choix("Nombre visé par jour", r.max_jour, suite(0, 15, 1, String), (v) => regler("max_jour", v))),
+      ligne("Exigence", "Plus c'est exigeant, moins il y a d'alertes.", choix("Exigence", r.seuil, [[7, "Souple"], [8, "Normale"], [9, "Élevée"], [10, "Très élevée"]], (v) => regler("seuil", v))),
+      ligne("Prix maximum lu", "Au-dessus, l'annonce n'est même pas regardée.", choix("Prix maximum lu", r.prix_max, [50, 100, 150, 200, 300, 500, 1000].map((v) => [v, `${v} $`]), (v) => regler("prix_max", v))),
+      ligne("Pépites hors recherches", "Une par jour au plus, seulement si c'est exceptionnel.", bascule("Pépites hors recherches", r.pepites, (v) => regler("pepites", v))),
+      ligne("Le silence veut dire non", "Sans réponse après 24 heures, ce genre d'objet est moins proposé.", bascule("Le silence veut dire non", r.silence, (v) => regler("silence", v))),
+    ]),
+    el("h2", { texte: "Ce qu'on cherche" }), el("p", { class: "aide", texte: "L'interrupteur met en pause sans rien effacer." }), regles(["recherche"], "recherche"),
+    el("h2", { texte: "Ce qu'on refuse" }), el("p", { class: "aide", texte: "Un refus trop large peut annuler une recherche." }), regles(["refus"], "refus"),
+    el("h2", { texte: "Autres consignes" }), el("p", { class: "aide", texte: "Lues à chaque tri, en plus des recherches et des refus." }), regles(["ton", "consigne"], "consigne"),
+    el("h2", { texte: "Où on regarde" }), el("p", { class: "aide" }),
+    el("div", { class: "carte" }, [["craigslist", "Craigslist"], ["ventes", "Ventes de garage (Craigslist)"], ["kijiji", "Kijiji"], ["karrot", "Karrot"]].map(([id, n]) =>
+      ligne(n, "", bascule(n, !r.sources_off.includes(id), (v) => regler("sources_off", membre(r.sources_off, id, !v)))))),
+    el("h2", { texte: "Veille de prix et dépenses" }), el("p", { class: "aide", texte: `7 derniers jours : ${argent(d.bilan.cout_7j)} pour les alertes, ${argent(d.cout_prix_7j)} pour la veille de prix.` }),
+    el("div", { class: "carte" }, [
+      ligne("Veille de prix en marche", "", bascule("Veille de prix en marche", r.prix_actif, (v) => regler("prix_actif", v))),
+      ligne("Plafond des alertes", "Par jour. Atteint, le tri s'arrête jusqu'au lendemain.", choix("Plafond des alertes", r.budget_jour_usd, [0.25, 0.5, 0.75, 1, 1.5, 2].map((v) => [v, argent(v)]), (v) => regler("budget_jour_usd", v))),
+      ligne("Plafond de la veille de prix", "Par jour. Atteint, les prix sont encore lus, sans recherche.", choix("Plafond de la veille de prix", r.prix_budget_jour_usd, [0.1, 0.2, 0.4, 0.6, 1].map((v) => [v, argent(v)]), (v) => regler("prix_budget_jour_usd", v))),
+    ]),
+    el("h2", { texte: "Appareils connectés" }), el("p", { class: "aide", texte: "Plus de code à retenir : on se connecte par le lien d'une notification." }),
+    el("div", { class: "carte" }, d.appareils.length ? d.appareils.map((a) => ligne(`${a.qui}, ${a.nom || "appareil"}${a.ici ? " (celui-ci)" : ""}`, `vu le ${quand(a.vu_le)}, connecté le ${quand(a.cree_le)}`,
+      el("button", { class: "danger", type: "button", "aria-label": `Déconnecter ${a.qui}, ${a.nom || "appareil"}`, texte: "Déconnecter", clic: (ev) => {
+        const b = ev.target;
+        if (!b.dataset.sur) { b.dataset.sur = "1"; b.textContent = "Sûr ?"; return; }
+        enregistrer("trouvailles_deconnecter", { p_id: a.id }, "Déconnecté");
+      } }))) : [ligne("Aucun appareil connecté par un lien.", "", null)]),
+    el("details", { open: notes ? "" : null }, [el("summary", { texte: "Notes de la page Trouvailles" }), el("p", { class: "aide", texte: "Elles servent seulement à la page Trouvailles, pas aux alertes." }), regles(["autre"])]),
+  );
+  scrollTo(0, y);
+}
+
+Acces.parLien().then(charger);
+// No refresh while a rule is being typed.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && edite === null) charger(); });
+addEventListener("hashchange", () => Acces.parLien().then(charger));
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (_) { /* no service worker here */ }
+</script>
+</body>
+</html>

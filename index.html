@@ -198,7 +198,7 @@
 <header class="top wrap">
   <div class="bar"><h1 class="mark">Trouvailles</h1><button class="me" id="me" aria-label="Qui utilise ce téléphone">Qui es-tu ?</button></div>
   <p class="status" id="status">Chargement…</p>
-  <p class="status"><a href="liste.html">Notre liste : alertes récentes et envies</a></p>
+  <p class="status"><a href="liste.html">Notre liste</a> · <a href="reglages.html">Réglages</a></p>
 </header>
 
 <!-- Onglet 1 : les trouvailles -->
@@ -277,16 +277,6 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Recherches</button>
 </nav>
 
-<dialog id="login" aria-labelledby="login-h">
-  <form id="login-form" novalidate>
-    <h3 id="login-h">Qui es-tu ?</h3>
-    <p>Une seule fois sur ce téléphone : ton prénom et le code, pour que Trouvailles sache que c'est bien vous.</p>
-    <div class="pick" id="login-pick"><button type="button" data-who="Adil">Adil</button><button type="button" data-who="Zoé">Zoé</button></div>
-    <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Code" aria-label="Code">
-    <div class="err" id="login-err" role="alert" hidden></div>
-    <div class="dlg-acts"><button type="button" class="no" id="login-cancel">Plus tard</button><button type="submit" class="ok">Valider</button></div>
-  </form>
-</dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
@@ -343,30 +333,11 @@ async function rpc(fn, args){
   } catch(_) { return null; }
 }
 
-// Fenêtre « Qui es-tu ? » : prénom + code, une seule fois par téléphone
-function askIdentity(msg){
-  return new Promise(resolve => {
-    const dlg = document.getElementById("login"), err = document.getElementById("login-err"), input = document.getElementById("code");
-    let pick = who, done = false;
-    const close = () => { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); };
-    const finish = v => { if (!done) { done = true; close(); resolve(v); } };
-    const paint = () => dlg.querySelectorAll("#login-pick button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.who === pick)));
-    paint(); input.value = code;
-    err.hidden = !msg; err.textContent = msg || "";
-    document.getElementById("login-pick").onclick = e => { const b = e.target.closest("button[data-who]"); if (b) { pick = b.dataset.who; paint(); } };
-    document.getElementById("login-cancel").onclick = () => finish(false);
-    dlg.oncancel = () => finish(false);
-    document.getElementById("login-form").onsubmit = async e => {
-      e.preventDefault();
-      const c = input.value.trim().toLowerCase();
-      if (!pick) { err.textContent = "Choisis Adil ou Zoé."; err.hidden = false; return; }
-      if (!c) { input.focus(); return; }
-      const ok = await rpc("trouvailles_verifier", {p_code: c});
-      if (ok === true) { code = c; ls.set("code", c); setWho(pick); finish(true); }
-      else { err.textContent = ok === null ? "Pas de connexion. Réessaie." : "Code incorrect."; err.hidden = false; }
-    };
-    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
-  });
+// Accès : l'appareil se connecte par le lien d'une notification (voir acces.js), depuis « Notre liste ».
+function askIdentity(){
+  toast("Connecte d'abord cet appareil.");
+  setTimeout(() => { location.href = "liste.html"; }, 900);
+  return Promise.resolve(false);
 }
 
 // Envoie une réponse à Trouvailles ; renvoie "ok", "annule" ou "erreur"
@@ -376,7 +347,7 @@ async function sendBack(kind, value, n){
   let res = await send();
   if (res === "code") {
     code = ""; ls.set("code", "");
-    if (!(await askIdentity("Le code a changé : entre le nouveau."))) return "annule";
+    if (!(await askIdentity())) return "annule";
     res = await send();
   }
   if (res === "ok") return "ok";

@@ -70,23 +70,20 @@
   .codepromo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
   .codepromo code { font-size: 16px; font-weight: 700; user-select: all; -webkit-user-select: all; }
 </style>
+<link rel="stylesheet" href="commun.css">
 </head>
 <body>
+<nav class="menu" aria-label="Pages">
+  <a href="liste.html" aria-current="page">Notre liste</a>
+  <a href="./">Trouvailles</a>
+  <a href="reglages.html">Réglages</a>
+</nav>
 <header>
   <h1>Notre liste</h1>
   <small id="maj"></small>
 </header>
 <main>
-  <form id="entree" hidden>
-    <label>Qui es-tu ?
-      <select id="qui"><option>Adil</option><option>Zoé</option></select>
-    </label>
-    <label>Code d'accès
-      <input id="code" type="password" autocomplete="current-password" required>
-    </label>
-    <button class="oui" type="submit">Entrer</button>
-    <div class="erreur" id="erreur"></div>
-  </form>
+  <div id="entree" hidden></div>
   <div id="liste" hidden>
     <p class="saut"><a href="#veille">Aller à la veille de prix<span id="prix-compte"></span></a></p>
     <h2>On le veut</h2>
@@ -115,45 +112,15 @@
       <div id="prix-cartes"></div>
     </section>
   </div>
-  <p class="vide"><a href="./">Circulaires, liquidations et ancienne page</a></p>
 </main>
+<script src="acces.js"></script>
 <script>
 // Trouvailles, "Notre liste": what the fast lane alerted in the last 48 hours and what either of us wanted in the last 7 days.
-// Data comes from two Supabase RPCs protected by the page's access code; the key below is the public (publishable) one.
-const SB = "https://uyetjvoiwfkdysznzuak.supabase.co";
-const CLE = "sb_publishable_RPfbFLOnYw5fI0hBcb6nvw_e40e0h_k";
+// Data comes from Supabase RPCs protected by this device's access (see acces.js).
+let qui = Acces.qui;
 const MAISON = "Mount Pleasant, Vancouver, BC";
 const $ = (id) => document.getElementById(id);
 
-// Small storage helpers: the browser may refuse storage (private mode), so every access is guarded.
-const lire = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
-const garder = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not kept, asked again next time */ } };
-const oublier = (k) => { try { localStorage.removeItem(k); } catch { /* nothing to do */ } };
-
-let qui = lire("trouvailles_qui") || "Adil";
-let code = lire("trouvailles_code");
-
-async function rpc(nom, corps) {
-  const r = await fetch(`${SB}/rest/v1/rpc/${nom}`, {
-    method: "POST",
-    headers: { apikey: CLE, Authorization: "Bearer " + CLE, "Content-Type": "application/json" },
-    body: JSON.stringify(corps),
-  });
-  if (!r.ok) throw new Error("réseau " + r.status);
-  return r.json();
-}
-
-// Build an element without ever injecting listing text as HTML (titles come from the web).
-function el(tag, props = {}, enfants = []) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === "texte") e.textContent = v;
-    else if (k === "clic") e.addEventListener("click", v);
-    else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v);
-  }
-  for (const c of enfants) if (c) e.append(c);
-  return e;
-}
 const https = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
 const prixTexte = (a) => (a.gratuit ? "Gratuit" : a.source === "ventes de garage" ? "Vente" : a.prix === null ? "Prix ?" : `${a.prix} $`);
 
@@ -190,7 +157,7 @@ function carte(a) {
   const repondre = (v) => async (ev) => {
     ev.target.disabled = true;
     try {
-      const ok = await rpc("trouvailles_liste_avis", { p_code: code, p_cle: a.cle, p_qui: qui, p_v: mien === v ? "" : v });
+      const ok = await rpc("trouvailles_liste_avis", { p_code: Acces.code, p_cle: a.cle, p_qui: qui, p_v: mien === v ? "" : v });
       if (ok !== true) throw new Error("refusé");
       await charger();
     } catch { ev.target.disabled = false; ev.target.textContent = "Réessayer"; }
@@ -208,7 +175,7 @@ function carte(a) {
     b.disabled = true;
     try {
       const r = await fetch(`${SB}/functions/v1/trouvailles-rapide`, { method: "POST", headers: { apikey: CLE, "Content-Type": "application/json" },
-        body: JSON.stringify({ avis: { cle: a.cle, qui, v: "partage", code } }) });
+        body: JSON.stringify({ avis: { cle: a.cle, qui, v: "partage", code: Acces.code } }) });
       if (!r.ok || (await r.json()).envoye !== true) throw new Error("refusé");
       b.textContent = `Envoyé à ${autre} ✓`;
     } catch { b.disabled = false; b.textContent = "Réessayer l'envoi"; }
@@ -223,6 +190,7 @@ function carte(a) {
       a.note ? el("div", { class: "note", texte: a.note }) : null,
       noms.some(Boolean) ? el("div", { class: "qui" }, noms) : null,
       el("div", { class: "actions" }, [
+        url ? el("a", { class: "lien", href: url, target: "_blank", rel: "noopener", texte: "Voir l'annonce" }) : null,
         el("button", { class: "oui" + (mien === "oui" ? " actif" : ""), texte: mien === "oui" ? "Je le veux ✓" : "Je le veux", clic: repondre("oui") }),
         el("button", { class: mien === "non" ? "actif" : "", texte: "Non", clic: repondre("non") }),
         el("button", { class: mien === "pris" ? "actif" : "", texte: "Pris", clic: repondre("pris") }),
@@ -252,9 +220,8 @@ function afficher(items) {
 // Opened from a notification: "#a=<listing>" brings that card into view and outlines it, "#veille" goes to the prices.
 let visee = "", aViser = false;
 function lireAncre() {
-  const m = location.hash.match(/^#a=(.+)$/);
-  try { visee = m ? decodeURIComponent(m[1]) : ""; } catch { visee = ""; }
-  aViser = !!visee || location.hash === "#veille";
+  visee = Acces.ancre().get("a") || "";
+  aViser = !!visee || Acces.ancre().has("veille");
 }
 function viser() {
   if (!aViser) return;
@@ -262,19 +229,19 @@ function viser() {
   const c = visee ? [...document.querySelectorAll("[data-annonce]")].find((e) => e.dataset.annonce === visee) : $("veille");
   if (c) c.scrollIntoView({ block: "start" });
 }
-lireAncre();
-addEventListener("hashchange", () => { lireAncre(); if (visee) charger(); });
+addEventListener("hashchange", async () => { await Acces.parLien(); lireAncre(); charger(); });
+
+function demander() {
+  if ($("entree").hidden) Acces.formulaire($("entree"), charger); // drawn once: a refresh must not wipe what is typed
+  $("entree").hidden = false; $("liste").hidden = true;
+}
 
 async function charger() {
-  if (!code) { $("entree").hidden = false; $("liste").hidden = true; return; }
+  qui = Acces.qui;
+  if (!Acces.code) { demander(); return; }
   try {
-    const items = await rpc("trouvailles_liste", { p_code: code });
-    if (items === null) { // wrong code
-      code = ""; oublier("trouvailles_code");
-      $("erreur").textContent = "Code refusé.";
-      $("entree").hidden = false; $("liste").hidden = true;
-      return;
-    }
+    const items = await rpc("trouvailles_liste", { p_code: Acces.code });
+    if (items === null) { Acces.sortir(); demander(); return; } // access withdrawn or too old
     $("entree").hidden = true; $("liste").hidden = false;
     afficher(Array.isArray(items) ? items : []);
     viser();
@@ -409,7 +376,7 @@ function boutonsRetrait(a) {
     const b = ev.currentTarget;
     b.disabled = true;
     try {
-      if (await rpc("trouvailles_prix_retirer", { p_code: code, p_id: a.id }) !== true) throw new Error("refusé");
+      if (await rpc("trouvailles_prix_retirer", { p_code: Acces.code, p_id: a.id }) !== true) throw new Error("refusé");
       demande++; // an answer already on its way may still contain this article
       articles = tableau(articles).filter((autre) => autre.id !== a.id);
       ouverts.delete(a.id);
@@ -508,7 +475,7 @@ async function chargerPrix() {
   const numero = ++demande;
   const panne = $("prix-panne");
   try {
-    const recus = await rpc("trouvailles_prix_liste", { p_code: code });
+    const recus = await rpc("trouvailles_prix_liste", { p_code: Acces.code });
     if (numero !== demande) return;
     if (!Array.isArray(recus)) throw new Error("réponse inattendue");
     articles = recus.filter((a) => a && typeof a === "object");
@@ -543,7 +510,7 @@ $("prix-form").addEventListener("submit", async (ev) => {
   const bouton = $("prix-envoi");
   bouton.disabled = true; messagePrix("Envoi…");
   try {
-    const r = await rpc("trouvailles_prix_ajouter", { p_code: code, p_qui: qui, ...valeurs });
+    const r = await rpc("trouvailles_prix_ajouter", { p_code: Acces.code, p_qui: qui, ...valeurs });
     if (r && r.ok === true) {
       // Clear only what was sent: anything typed in the meantime stays.
       for (const [k, c] of Object.entries(champs)) if (c.value === envoye[k]) c.value = "";
@@ -555,16 +522,7 @@ $("prix-form").addEventListener("submit", async (ev) => {
   bouton.disabled = false;
 });
 
-$("qui").value = qui;
-$("entree").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  qui = $("qui").value; code = $("code").value.trim();
-  garder("trouvailles_qui", qui); garder("trouvailles_code", code);
-  $("erreur").textContent = "";
-  charger();
-});
-
-charger();
+Acces.parLien().then(() => { lireAncre(); charger(); });
 // Refresh when coming back to the page and every 5 minutes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) charger(); });
 setInterval(charger, 5 * 60 * 1000);
