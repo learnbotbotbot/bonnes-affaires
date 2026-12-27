@@ -171,7 +171,7 @@ function dessiner() {
       ligne("Exigence", "Plus c'est exigeant, moins il y a d'alertes.", choix("Exigence", r.seuil, [[7, "Souple"], [8, "Normale"], [9, "Élevée"], [10, "Très élevée"]], (v) => regler("seuil", v))),
       ligne("Prix maximum lu", "Au-dessus, l'annonce n'est même pas regardée.", choix("Prix maximum lu", r.prix_max, [50, 100, 150, 200, 300, 500, 1000].map((v) => [v, `${v} $`]), (v) => regler("prix_max", v))),
       ligne("Pépites hors recherches", "Une par jour au plus, seulement si c'est exceptionnel.", bascule("Pépites hors recherches", r.pepites, (v) => regler("pepites", v))),
-      ligne("Le silence veut dire non", "Sans réponse après 24 heures, ce genre d'objet est moins proposé.", bascule("Le silence veut dire non", r.silence, (v) => regler("silence", v))),
+      ligne("Le silence veut dire non", "Sans réponse après 48 heures, ce genre d'objet est moins proposé.", bascule("Le silence veut dire non", r.silence, (v) => regler("silence", v))),
     ]),
     el("h2", { texte: "Ce qu'on cherche" }), el("p", { class: "aide", texte: "L'interrupteur met en pause sans rien effacer." }), regles(["recherche"], "recherche"),
     el("h2", { texte: "Ce qu'on refuse" }), el("p", { class: "aide", texte: "Un refus trop large peut annuler une recherche." }), regles(["refus"], "refus"),
