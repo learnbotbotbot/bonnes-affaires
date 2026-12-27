@@ -43,6 +43,7 @@
   input, select { font: inherit; font-size: 16px; min-width: 0; color: var(--encre); background: #fff; padding: 10px; border: 1px solid var(--bord); border-radius: 10px; }
   .erreur { color: var(--non); min-height: 1.2em; font-size: 14px; }
   .pris { opacity: .55; }
+  .visee { outline: 3px solid var(--vert); outline-offset: 2px; scroll-margin-top: 12px; }
   .saut { margin: 10px 4px 0; font-size: 14px; }
   .saut a, .veille a { color: var(--encre); }
   .veille { overflow-wrap: anywhere; }
@@ -200,7 +201,20 @@ function carte(a) {
   };
   const destination = a.lieu && !/^à ~/.test(a.lieu) ? `${a.lieu}, BC` : "";
 
-  return el("article", { class: "carte" + (pris ? " pris" : "") }, [
+  // Sends the listing to the other one's phone.
+  const autre = qui === "Adil" ? "Zoé" : "Adil";
+  const envoyer = async (ev) => {
+    const b = ev.target;
+    b.disabled = true;
+    try {
+      const r = await fetch(`${SB}/functions/v1/trouvailles-rapide`, { method: "POST", headers: { apikey: CLE, "Content-Type": "application/json" },
+        body: JSON.stringify({ avis: { cle: a.cle, qui, v: "partage", code } }) });
+      if (!r.ok || (await r.json()).envoye !== true) throw new Error("refusé");
+      b.textContent = `Envoyé à ${autre} ✓`;
+    } catch { b.disabled = false; b.textContent = "Réessayer l'envoi"; }
+  };
+
+  return el("article", { class: "carte" + (pris ? " pris" : "") + (a.cle === visee ? " visee" : ""), "data-annonce": a.cle }, [
     photo,
     el("div", { class: "corps" }, [
       a.motif ? el("div", { class: "motif", texte: a.motif }) : null,
@@ -214,6 +228,7 @@ function carte(a) {
         el("button", { class: mien === "pris" ? "actif" : "", texte: "Pris", clic: repondre("pris") }),
         destination ? el("a", { class: "lien", target: "_blank", rel: "noopener", texte: "Itinéraire",
           href: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(MAISON)}&destination=${encodeURIComponent(destination)}` }) : null,
+        el("button", { texte: `Envoyer à ${autre}`, clic: envoyer }),
         el("button", { texte: "Message au vendeur", clic: copier }),
       ]),
     ]),
@@ -234,6 +249,22 @@ function afficher(items) {
   $("maj").textContent = `${qui} · ${new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+// Opened from a notification: "#a=<listing>" brings that card into view and outlines it, "#veille" goes to the prices.
+let visee = "", aViser = false;
+function lireAncre() {
+  const m = location.hash.match(/^#a=(.+)$/);
+  try { visee = m ? decodeURIComponent(m[1]) : ""; } catch { visee = ""; }
+  aViser = !!visee || location.hash === "#veille";
+}
+function viser() {
+  if (!aViser) return;
+  aViser = false; // once: a refresh must not move the page under the reader
+  const c = visee ? [...document.querySelectorAll("[data-annonce]")].find((e) => e.dataset.annonce === visee) : $("veille");
+  if (c) c.scrollIntoView({ block: "start" });
+}
+lireAncre();
+addEventListener("hashchange", () => { lireAncre(); if (visee) charger(); });
+
 async function charger() {
   if (!code) { $("entree").hidden = false; $("liste").hidden = true; return; }
   try {
@@ -246,6 +277,7 @@ async function charger() {
     }
     $("entree").hidden = true; $("liste").hidden = false;
     afficher(Array.isArray(items) ? items : []);
+    viser();
     chargerPrix(); // separate and not awaited: a failure there never touches the listings
   } catch (e) {
     $("maj").textContent = "Hors ligne, nouvel essai bientôt";
